@@ -5,35 +5,32 @@
 
 mod support;
 
-use facturx_laravel_rust::{FacturX, FacturXServiceProvider, Invoice, Kind, Line};
+use facturx_laravel_rust::{FacturX, FacturXServiceProvider, Invoice, Kind, Line, Nature};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 use rust_decimal::dec;
 
-/// A handler body: the number and the row stand or fall together.
+/// A handler body: the number, the checks and the row stand or fall together. The invoice is
+/// checked before the transaction commits, so an invoice the rules refuse gives its number back.
 ///
 /// # Errors
 ///
-/// When the database fails or the `facturx_sequences` migration has not run.
+/// When the invoice is refused, the database fails or the `facturx_sequences` migration has not
+/// run.
 pub async fn create_invoice(facturx: &FacturX, order_id: i64) -> laravel::Result<Invoice> {
     let date = support::today();
-    let number = db::transaction(async |_| {
+    db::transaction(async |_| {
         let number = facturx.next_number(Kind::Invoice, date).await?; // F-2026-00001, then 00002...
+        let invoice = Invoice::new(number, date, support::globex())
+            .nature(Nature::Services)
+            .line(Line::new("Conseil", dec!(1), dec!(450), dec!(20)));
+        facturx.prepare(&invoice)?; // refused here: rolled back, number given back
         db::table("invoices")
-            .insert(values! { number: number.clone(), order_id: order_id })
+            .insert(values! { number: invoice.number.clone(), order_id: order_id })
             .await?;
-        Ok(number)
+        Ok(invoice)
     })
-    .await?;
-
-    Ok(
-        Invoice::new(number, date, support::globex()).line(Line::new(
-            "Conseil",
-            dec!(1),
-            dec!(450),
-            dec!(20),
-        )),
-    )
+    .await
 }
 
 fn main() -> laravel::Result<()> {

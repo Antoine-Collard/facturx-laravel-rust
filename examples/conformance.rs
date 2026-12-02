@@ -1,7 +1,8 @@
 //! Writes one Factur-X PDF per case into `target/conformance`, for an external validator such as
-//! Mustang: B2B services and goods, credit note, deposit and final invoice, an invoice paid in full,
-//! VAT franchise, reverse charge, intra-community supply, a private customer and a business in
-//! Réunion.
+//! Mustang: B2B services and goods, credit note, deposit, credit note on a deposit and final
+//! invoice, an invoice paid in full, VAT on debits with an early-payment discount, VAT franchise,
+//! reverse charge in France and in the EU, intra-community supply, a private customer and a
+//! business in Réunion.
 //!
 //! `cargo run --example conformance --all-features`
 
@@ -28,18 +29,21 @@ type Case = (&'static str, FacturX, Invoice);
 
 fn cases() -> Vec<Case> {
     let mut cases = business_cases();
+    cases.extend(deposit_cases());
     cases.extend(vat_regime_cases());
     cases
 }
 
-/// Ordinary B2B documents: services, goods, credit note, deposit and final invoice.
+/// Ordinary B2B documents: services and goods, goods, credit note, paid in full, VAT on debits.
 fn business_cases() -> Vec<Case> {
     let today = support::today();
     vec![
         (
-            "b2b-services",
+            // A service and books sold on their own: two independent operations, two VAT rates.
+            "b2b-mixed",
             support::facturx(),
             Invoice::new("F-2026-00101", today, support::globex())
+                .nature(Nature::Mixed)
                 .line(
                     Line::new("Accompagnement stratégique", dec!(3), dec!(450), dec!(20))
                         .unit("DAY"),
@@ -71,6 +75,7 @@ fn business_cases() -> Vec<Case> {
                 "F-2026-00101",
                 today,
             )
+            .nature(Nature::Services)
             .line(Line::new(
                 "Remise commerciale",
                 dec!(1),
@@ -79,40 +84,84 @@ fn business_cases() -> Vec<Case> {
             )),
         ),
         (
-            "deposit",
-            support::facturx(),
-            Invoice::deposit("FA-2026-00001", date(2026, 11, 15), support::globex()).line(
-                Line::new(
-                    "Acompte de 30 % sur la mission",
-                    dec!(1),
-                    dec!(500),
-                    dec!(20),
-                ),
-            ),
-        ),
-        (
-            "final-after-deposit",
-            support::facturx(),
-            Invoice::new("F-2026-00103", today, support::globex())
-                .line(Line::new(
-                    "Mission de conseil",
-                    dec!(1),
-                    dec!(1500),
-                    dec!(20),
-                ))
-                .deducts_deposit("FA-2026-00001", Some(date(2026, 11, 15)), dec!(600)),
-        ),
-        (
             "paid-in-full",
             support::facturx(),
             Invoice::new("F-2026-00108", today, support::globex())
+                .nature(Nature::Services)
                 .line(Line::new(
                     "Formation d'une journée",
                     dec!(1),
                     dec!(100),
                     dec!(20),
                 ))
-                .paid(dec!(120)),
+                .paid(dec!(120))
+                .due(date(2026, 11, 30)),
+        ),
+        (
+            "vat-on-debits",
+            FacturX::new(
+                support::seller(),
+                Settings {
+                    vat_on_debits: true,
+                    ..Settings::default()
+                },
+            ),
+            Invoice::new("F-2026-00110", today, support::globex())
+                .nature(Nature::Services)
+                .line(Line::new("Mission de conseil", dec!(1), dec!(900), dec!(20)))
+                .early_payment_discount(
+                    "2 % pour paiement sous 10 jours ; la taxe déductible est limitée au prix effectivement payé",
+                ),
+        ),
+    ]
+}
+
+/// A deposit invoice, a credit note on it, and the final invoice that takes it back.
+fn deposit_cases() -> Vec<Case> {
+    let today = support::today();
+    vec![
+        (
+            "deposit",
+            support::facturx(),
+            Invoice::deposit("FA-2026-00001", date(2026, 11, 15), support::globex())
+                .nature(Nature::Services)
+                .line(Line::new(
+                    "Acompte de 30 % sur la mission",
+                    dec!(1),
+                    dec!(500),
+                    dec!(20),
+                )),
+        ),
+        (
+            "deposit-credit-note",
+            support::facturx(),
+            Invoice::deposit_credit_note(
+                "A-2026-00002",
+                today,
+                support::globex(),
+                "FA-2026-00001",
+                date(2026, 11, 15),
+            )
+            .nature(Nature::Services)
+            .line(Line::new(
+                "Annulation de l'acompte de 30 % sur la mission",
+                dec!(1),
+                dec!(500),
+                dec!(20),
+            )),
+        ),
+        (
+            "final-after-deposit",
+            support::facturx(),
+            Invoice::new("F-2026-00103", today, support::globex())
+                .nature(Nature::Services)
+                .line(Line::new(
+                    "Mission de conseil",
+                    dec!(1),
+                    dec!(1500),
+                    dec!(20),
+                ))
+                .deducts_deposit("FA-2026-00001", date(2026, 11, 15), dec!(500), dec!(20)),
         ),
     ]
 }
@@ -129,7 +178,9 @@ fn vat_regime_cases() -> Vec<Case> {
             ..Settings::default()
         },
     );
-    let muster = Customer::foreign_business("Muster GmbH", germany()).vat_number("DE123456789");
+    let muster = Customer::foreign_business("Muster GmbH", germany())
+        .vat_number("DE123456789")
+        .email("rechnung@muster.example");
     let reunion = Customer::business(
         "Comptoir Bourbon SARL",
         "222222226",
@@ -141,12 +192,14 @@ fn vat_regime_cases() -> Vec<Case> {
             "franchise-293B",
             franchise,
             Invoice::new("F-2026-00104", today, support::globex())
+                .nature(Nature::Services)
                 .line(Line::new("Mission de conseil", dec!(4), dec!(400), dec!(0)).unit("DAY")),
         ),
         (
             "reverse-charge",
             support::facturx(),
             Invoice::new("F-2026-00105", today, support::globex())
+                .nature(Nature::Services)
                 .line(Line::new(
                     "Travaux de gros œuvre",
                     dec!(1),
@@ -158,7 +211,7 @@ fn vat_regime_cases() -> Vec<Case> {
         (
             "intra-community",
             support::facturx(),
-            Invoice::new("F-2026-00106", today, muster)
+            Invoice::new("F-2026-00106", today, muster.clone())
                 .line(Line::new(
                     "Livre blanc imprimé",
                     dec!(200),
@@ -171,6 +224,14 @@ fn vat_regime_cases() -> Vec<Case> {
                 .delivered_on(date(2026, 11, 28)),
         ),
         (
+            "eu-reverse-charge",
+            support::facturx(),
+            Invoice::new("F-2026-00111", today, muster)
+                .nature(Nature::Services)
+                .line(Line::new("Audit de sécurité", dec!(2), dec!(900), dec!(0)).unit("DAY"))
+                .exemption(Exemption::eu_reverse_charge()),
+        ),
+        (
             "b2c-person",
             support::facturx(),
             Invoice::new(
@@ -179,19 +240,23 @@ fn vat_regime_cases() -> Vec<Case> {
                 Customer::person(
                     "Jeanne Martin",
                     Address::new("3 place aux Herbes", "69003", "Lyon"),
-                ),
+                )
+                .email("jeanne.martin@example.com"),
             )
+            .nature(Nature::Services)
             .line(Line::new("Atelier découverte", dec!(1), dec!(80), dec!(20))),
         ),
         (
             "b2b-reunion",
             support::facturx(),
-            Invoice::new("F-2026-00109", today, reunion).line(Line::new(
-                "Mission de conseil",
-                dec!(2),
-                dec!(450),
-                dec!(8.5),
-            )),
+            Invoice::new("F-2026-00109", today, reunion)
+                .nature(Nature::Services)
+                .line(Line::new(
+                    "Mission de conseil",
+                    dec!(2),
+                    dec!(450),
+                    dec!(8.5),
+                )),
         ),
     ]
 }

@@ -415,6 +415,7 @@ async fn an_issued_pdf_is_archived_under_its_year_and_never_replaced(app: Applic
             common::date("2027-01-04"),
             common::customer(),
         )
+        .nature(facturx_laravel_rust::Nature::Services)
         .line(Line::new("Conseil", dec!(1), dec!(100), dec!(20)));
         let pdf = facturx.pdf(&next_year).await.unwrap();
         assert_eq!(

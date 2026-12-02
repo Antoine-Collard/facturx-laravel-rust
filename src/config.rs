@@ -25,6 +25,9 @@ pub struct FacturXConfig {
     /// Legal form and share capital, e.g. `SAS au capital de 10 000 €`.
     #[env("FACTURX_SELLER_LEGAL_FORM")]
     pub seller_legal_form: Option<String>,
+    /// The register entry, e.g. `RCS Lyon 111 111 118`.
+    #[env("FACTURX_SELLER_REGISTRATION")]
+    pub seller_registration: Option<String>,
     #[env("FACTURX_SELLER_STREET")]
     pub seller_street: Option<String>,
     #[env("FACTURX_SELLER_POST_CODE")]
@@ -50,9 +53,15 @@ pub struct FacturXConfig {
     pub vat_franchise: bool,
     #[env("FACTURX_VAT_ON_DEBITS", default = false)]
     pub vat_on_debits: bool,
+    /// The franchise mention; `TVA non applicable, art. 293 B du code général des impôts` by default.
+    #[env("FACTURX_VAT_FRANCHISE_MENTION")]
+    pub vat_franchise_mention: Option<String>,
     /// The legal floor by default.
     #[env("FACTURX_LATE_PENALTIES")]
     pub late_penalties: Option<String>,
+    /// The early-payment discount conditions; `néant` by default.
+    #[env("FACTURX_EARLY_PAYMENT_DISCOUNT")]
+    pub early_payment_discount: Option<String>,
     /// A dotted path in `resources/pdf`.
     #[env("FACTURX_TEMPLATE", default = "facturx.invoice")]
     pub template: String,
@@ -108,6 +117,7 @@ impl FacturXConfig {
             siret: self.seller_siret.clone(),
             vat_number: self.seller_vat_number.clone(),
             legal_form: self.seller_legal_form.clone(),
+            registration: self.seller_registration.clone(),
             address: Address::new(street.clone(), post_code.clone(), city.clone())
                 .in_country(self.seller_country.clone()),
             email: self.seller_email.clone(),
@@ -134,9 +144,17 @@ impl FacturXConfig {
             payment_days: self.payment_days,
             vat_franchise: self.vat_franchise,
             vat_on_debits: self.vat_on_debits,
+            vat_franchise_mention: or_default(
+                self.vat_franchise_mention.as_deref().unwrap_or_default(),
+                defaults.vat_franchise_mention,
+            ),
             late_penalties: or_default(
                 self.late_penalties.as_deref().unwrap_or_default(),
                 defaults.late_penalties,
+            ),
+            early_payment_discount: or_default(
+                self.early_payment_discount.as_deref().unwrap_or_default(),
+                defaults.early_payment_discount,
             ),
             template: self.template.clone(),
             prefixes: Prefixes {
@@ -162,6 +180,7 @@ mod tests {
             seller_siret: None,
             seller_vat_number: None,
             seller_legal_form: None,
+            seller_registration: None,
             seller_street: None,
             seller_post_code: None,
             seller_city: None,
@@ -174,7 +193,9 @@ mod tests {
             payment_days: 30,
             vat_franchise: false,
             vat_on_debits: false,
+            vat_franchise_mention: None,
             late_penalties: None,
+            early_payment_discount: None,
             template: "facturx.invoice".to_owned(),
             prefix: "F".to_owned(),
             credit_note_prefix: "A".to_owned(),

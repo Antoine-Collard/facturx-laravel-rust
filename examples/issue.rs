@@ -18,6 +18,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             dec!(12.50),
             dec!(5.5),
         ))
+        // Mandatory. Mixed: the books are a sale of their own, not part of the service; a good
+        // that only goes with a service (a part fitted during a repair) follows the service.
         .nature(Nature::Mixed)
         .purchase_order("BC-7781");
 

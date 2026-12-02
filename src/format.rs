@@ -23,8 +23,9 @@ pub(crate) fn french_number(value: Decimal, min_scale: u32) -> String {
         }
         grouped.push(c);
     }
+    // The minus sign, as in the discounts: `−500,00 €`.
     let sign = if value.is_sign_negative() && !value.is_zero() {
-        "-"
+        "\u{2212}"
     } else {
         ""
     };
@@ -54,7 +55,7 @@ mod tests {
     fn amounts_print_the_french_way() {
         assert_eq!(money(dec!(1234.5), "EUR"), "1\u{a0}234,50\u{a0}€");
         assert_eq!(money(dec!(1234567), "EUR"), "1\u{a0}234\u{a0}567,00\u{a0}€");
-        assert_eq!(money(dec!(-12.3), "EUR"), "-12,30\u{a0}€");
+        assert_eq!(money(dec!(-12.3), "EUR"), "\u{2212}12,30\u{a0}€");
         assert_eq!(money(dec!(0), "USD"), "0,00\u{a0}USD");
     }
 
@@ -73,9 +74,9 @@ mod tests {
         assert_eq!(french_number(dec!(1000), 0), "1\u{a0}000");
         assert_eq!(
             french_number(dec!(-1234567.891), 0),
-            "-1\u{a0}234\u{a0}567,891"
+            "\u{2212}1\u{a0}234\u{a0}567,891"
         );
-        assert_eq!(french_number(dec!(-0.5), 0), "-0,5");
+        assert_eq!(french_number(dec!(-0.5), 0), "\u{2212}0,5");
     }
 
     #[test]

@@ -32,9 +32,10 @@ pub struct View {
     pub customer: PartyView,
     /// Address lines, when it differs from the billing address.
     pub delivery: Vec<String>,
-    /// The date of the sale or of the service, `dd/mm/yyyy`; always set.
+    /// The date of the sale or of the service, `dd/mm/yyyy`; on a deposit invoice, the date the
+    /// deposit was paid, empty while it is unpaid.
     pub delivery_date: String,
-    /// What that date is: `Livraison`, `Prestation` or `Livraison / prestation`.
+    /// What that date is: `Livraison`, `Prestation`, `Livraison / prestation` or `Acompte versé le`.
     pub delivery_label: String,
     pub purchase_order: String,
     /// On a credit note, the invoice it corrects.
@@ -78,7 +79,7 @@ pub struct LineView {
     pub discount: String,
 }
 
-/// A labelled amount in the totals: a discount, a deposit, a payment.
+/// A labelled amount in the totals: a discount, a payment.
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct AmountView {
@@ -109,7 +110,7 @@ pub struct TotalsView {
     pub gross: String,
     /// In all; empty when nothing was.
     pub paid: String,
-    /// Deposit by deposit.
+    /// What was already paid, after the total. Deposits taken back are lines, not deductions.
     pub deductions: Vec<AmountView>,
     pub due: String,
     /// `Net à payer`, or `Montant de l'avoir` on a credit note.
@@ -160,6 +161,7 @@ fn seller_view(seller: &Seller) -> PartyView {
 
     let mut legal = vec![seller.name.clone()];
     legal.extend(seller.legal_form.clone());
+    legal.extend(seller.registration.clone());
     legal.push(siren);
     legal.extend(vat);
 
@@ -221,11 +223,14 @@ fn line_discount(line: &Line, modelled: &en16931::InvoiceLine, currency: &str) -
     )
 }
 
+/// The lines sold, then the deposits taken back.
 fn line_views(invoice: &Invoice, model: &en16931::Invoice) -> Vec<LineView> {
     let currency = invoice.currency.as_str();
+    let deposits = crate::mapping::deposit_lines(invoice);
     invoice
         .lines
         .iter()
+        .chain(&deposits)
         .zip(&model.lines)
         .map(|(line, modelled)| {
             let unit = unit_label(&line.unit);
@@ -238,7 +243,11 @@ fn line_views(invoice: &Invoice, model: &en16931::Invoice) -> Vec<LineView> {
                     format!("{quantity}\u{a0}{unit}")
                 },
                 unit_price: money(line.unit_price, currency),
-                vat_rate: percent(rate_of(&modelled.vat)),
+                // A line outside the scope of VAT states no rate, in the XML as on the PDF.
+                vat_rate: modelled
+                    .vat
+                    .rate
+                    .map_or_else(|| "—".to_owned(), |rate| percent(rate.into_decimal())),
                 total: money(modelled.net_amount.into_decimal(), currency),
                 discount: line_discount(line, modelled, currency),
             }
@@ -252,9 +261,18 @@ fn vat_views(invoice: &Invoice, model: &en16931::Invoice) -> Vec<VatView> {
         .vat_breakdown
         .iter()
         .map(|row| VatView {
+            // The franchise is no exemption: VAT does not apply to the seller at all.
             rate: match (row.category.as_str(), row.rate) {
                 ("S" | "Z", Some(rate)) => percent(rate.into_decimal()),
                 ("AE", _) => "Autoliquidation".to_owned(),
+                ("O", _) => "Hors champ de la TVA".to_owned(),
+                _ if row
+                    .exemption_reason_code
+                    .as_ref()
+                    .is_some_and(|code| code.as_str() == crate::identifiers::FRANCHISE_CODE) =>
+                {
+                    "TVA non applicable".to_owned()
+                }
                 _ => "Exonéré".to_owned(),
             },
             base: money(row.taxable_amount.into_decimal(), currency),
@@ -263,7 +281,7 @@ fn vat_views(invoice: &Invoice, model: &en16931::Invoice) -> Vec<VatView> {
         .collect()
 }
 
-/// The totals, with the discounts and the deposits between them.
+/// The totals, with the discounts and what was already paid between them.
 fn totals_view(invoice: &Invoice, model: &en16931::Invoice) -> TotalsView {
     let currency = invoice.currency.as_str();
     let totals = &model.totals;
@@ -289,20 +307,15 @@ fn totals_view(invoice: &Invoice, model: &en16931::Invoice) -> TotalsView {
         })
         .collect();
 
-    let mut deductions: Vec<AmountView> = invoice
-        .deposits
+    // Deposits are lines; only a payment is deducted after the total.
+    let deductions: Vec<AmountView> = invoice
+        .paid
         .iter()
-        .map(|d| AmountView {
-            label: format!("Acompte {}", reference(&d.number, d.date)),
-            amount: format!("−{}", money(d.amount, currency)),
+        .map(|paid| AmountView {
+            label: "Déjà réglé".to_owned(),
+            amount: format!("−{}", money(*paid, currency)),
         })
         .collect();
-    if let Some(paid) = invoice.paid {
-        deductions.push(AmountView {
-            label: "Déjà réglé".to_owned(),
-            amount: format!("−{}", money(paid, currency)),
-        });
-    }
 
     TotalsView {
         lines: money(totals.line_total.into_decimal(), currency),
@@ -337,20 +350,39 @@ pub(crate) fn build(
     mentions: &[Mention],
 ) -> View {
     let delivery = invoice.delivery.as_ref();
+    let paid_in_full = crate::mapping::is_paid_in_full(invoice, model);
+    // On an invoice paid in full, the date it was paid, which BT-9 carries only in the B2/S2/M2
+    // framework.
+    let due_date = if paid_in_full {
+        Some(invoice.due_date.unwrap_or(invoice.issue_date))
+    } else {
+        model.due_date
+    };
 
     View {
         title: invoice.kind.title().to_owned(),
         number: invoice.number.clone(),
         date: french_date(invoice.issue_date),
-        due_date: model.due_date.map_or_default(french_date),
-        paid_in_full: !invoice.is_credit_note() && model.totals.due.is_zero(),
+        due_date: due_date.map_or_default(french_date),
+        paid_in_full,
         seller: seller_view(seller),
         customer: customer_view(invoice),
         delivery: delivery
             .and_then(|d| d.address.as_ref())
             .map_or_default(Address::lines),
-        delivery_date: french_date(crate::mapping::delivery_date(invoice)),
-        delivery_label: invoice.nature.date_label().to_owned(),
+        // A credit note on a deposit names the deposit invoice and its date already: no service
+        // date to print.
+        delivery_date: if invoice.kind == crate::model::Kind::DepositCreditNote {
+            String::new()
+        } else {
+            crate::mapping::delivery_date(invoice).map_or_default(french_date)
+        },
+        delivery_label: if invoice.kind == crate::model::Kind::Deposit {
+            "Acompte versé le"
+        } else {
+            invoice.operations().date_label()
+        }
+        .to_owned(),
         purchase_order: invoice.purchase_order.clone().unwrap_or_default(),
         corrects: invoice
             .corrects
@@ -362,10 +394,15 @@ pub(crate) fn build(
         payment: payment(seller, invoice, model),
         mentions: mentions
             .iter()
-            .filter(|m| m.subject != Some(crate::mentions::BAR))
+            .filter(|m| !matches!(m.subject, Some(crate::mentions::BAR | crate::mentions::PAI)))
             .map(|m| m.text.clone())
             .collect(),
-        notes: invoice.notes.clone(),
+        notes: invoice
+            .notes
+            .iter()
+            .chain(invoice.coded_notes.iter().map(|note| &note.text))
+            .cloned()
+            .collect(),
     }
 }
 

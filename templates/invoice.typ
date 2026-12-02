@@ -46,7 +46,7 @@
     grid.cell(colspan: 2, text(20pt, weight: "bold", upper(f.title))),
     label[Numéro], strong(f.number),
     label[Date], f.date,
-    label(f.delivery_label), f.delivery_date,
+    ..if f.delivery_date != "" { (label(f.delivery_label), f.delivery_date) },
     ..if f.due_date != "" {
       (label(if f.paid_in_full { "Payée le" } else { "Échéance" }), f.due_date)
     },

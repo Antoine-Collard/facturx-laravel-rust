@@ -4,7 +4,7 @@
 
 mod support;
 
-use facturx_laravel_rust::{Date, Invoice, Line};
+use facturx_laravel_rust::{Date, Invoice, Line, Nature};
 use rust_decimal::dec;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "F-2026-00042",   // the invoice it corrects
         support::today(), // and its date, required by the French flow
     )
+    .nature(Nature::Services)
     // Positive amounts: the document type says the amount is owed to the customer.
     .line(Line::new(
         "Remise commerciale",

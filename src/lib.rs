@@ -16,7 +16,7 @@
 //!
 //! ```ignore
 //! use laravel::container::Inject;
-//! use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
+//! use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line, Nature};
 //! use rust_decimal::dec;
 //!
 //! pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
@@ -26,6 +26,7 @@
 //!         Address::new("5 avenue des Tilleuls", "75011", "Paris"),
 //!     );
 //!     let invoice = Invoice::new("F-2026-00042", Date::new(2026, 12, 2)?, customer)
+//!         .nature(Nature::Services) // mandatory: Goods, Services or Mixed
 //!         .line(Line::new("Accompagnement, décembre", dec!(1), dec!(1500), dec!(20)));
 //!
 //!     facturx.pdf(&invoice).await
@@ -38,8 +39,9 @@
 //!
 //! # Deposit invoice (acompte) and final invoice
 //!
-//! [`Invoice::deposit`] issues the acompte; [`Invoice::deducts_deposit`] deducts it from the final
-//! invoice.
+//! [`Invoice::deposit`] issues the acompte; [`Invoice::deducts_deposit`] takes it back on the final
+//! invoice as a line of quantity −1, before VAT and per rate, so the final invoice states only the
+//! VAT still owed.
 //!
 //! # Discounts
 //!
@@ -47,7 +49,8 @@
 //!
 //! # VAT cases
 //!
-//! The franchise (`FACTURX_VAT_FRANCHISE`), and [`Exemption::reverse_charge`],
+//! The franchise (`FACTURX_VAT_FRANCHISE`), VAT on debits (`FACTURX_VAT_ON_DEBITS`), and
+//! [`Exemption::reverse_charge`], [`Exemption::eu_reverse_charge`],
 //! [`Exemption::intra_community`] and [`Exemption::export`] for lines at 0 %.
 //!
 //! # Number invoices without gaps
@@ -98,8 +101,9 @@ pub use config::FacturXConfig;
 pub use date::today;
 pub use error::Error;
 pub use model::{
-    Address, Corrects, Customer, DEFAULT_LATE_PENALTIES, DEFAULT_TEMPLATE, Delivery, DepositPaid,
-    Discount, Exemption, Invoice, Kind, Line, Nature, Prefixes, Seller, Settings,
+    Address, CodedNote, Corrects, Customer, DEFAULT_EARLY_PAYMENT_DISCOUNT, DEFAULT_LATE_PENALTIES,
+    DEFAULT_TEMPLATE, DEFAULT_VAT_FRANCHISE_MENTION, Delivery, DepositPaid, Discount, Exemption,
+    Invoice, Kind, Line, Nature, Prefixes, Seller, Settings,
 };
 pub use provider::FacturXServiceProvider;
 #[cfg(feature = "pdf")]

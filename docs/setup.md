@@ -23,7 +23,8 @@ Without `pdf`, `prepare`, `xml`, `embed` and `inspect` remain.
 
 `database` needs a database backend to compile, and the application picks it: enable one of
 Laravel Rust's `database-sqlite`, `database-postgres` or `database-mysql` features in the
-application's own `Cargo.toml`.
+application's own `Cargo.toml`. `database-mysql` also serves MariaDB, which the URL must name:
+`DATABASE_URL=mariadb://…`.
 
 ## Register the provider
 
@@ -45,6 +46,7 @@ FACTURX_SELLER_SIREN=111111118
 FACTURX_SELLER_SIRET=11111111800019
 FACTURX_SELLER_VAT_NUMBER=FR44111111118
 FACTURX_SELLER_LEGAL_FORM="SAS au capital de 10 000 €"
+FACTURX_SELLER_REGISTRATION="RCS Lyon 111 111 118"
 FACTURX_SELLER_STREET="12 rue des Lilas"
 FACTURX_SELLER_POST_CODE=69003
 FACTURX_SELLER_CITY="Lyon"
@@ -61,18 +63,21 @@ FACTURX_BIC=AGRIFRPPXXX
 | `FACTURX_SELLER_POST_CODE` | | Required |
 | `FACTURX_SELLER_CITY` | | Required |
 | `FACTURX_SELLER_SIRET` | | Printed and carried in the XML; the check digit is verified at boot |
-| `FACTURX_SELLER_VAT_NUMBER` | | Required unless `FACTURX_VAT_FRANCHISE=true` |
-| `FACTURX_SELLER_LEGAL_FORM` | | Printed in the footer |
-| `FACTURX_SELLER_ELECTRONIC_ADDRESS` | the SIREN | The seller's address in the e-invoicing directory (BT-34, scheme 0225); set it only when the directory lists another one, which starts with the SIREN; checked at boot |
+| `FACTURX_SELLER_VAT_NUMBER` | | Required on an invoice that charges VAT, a reverse charge, an intra-community supply or an export (`FR-SELLER-VAT`); only a seller under the franchise, or exempt and charging no VAT, goes without |
+| `FACTURX_SELLER_LEGAL_FORM` | | Legal form and share capital, printed in the footer and carried as BT-33. An individual entrepreneur writes `EI` here and after its name in `FACTURX_SELLER_NAME` |
+| `FACTURX_SELLER_REGISTRATION` | | The register entry with the city of its registry, `RCS Lyon 111 111 118` or `RM 69`: mandatory for a registered business (Code de commerce, art. R123-237); printed in the footer and carried as BT-33 |
+| `FACTURX_SELLER_ELECTRONIC_ADDRESS` | the SIREN | The seller's address in the e-invoicing directory (BT-34, scheme 0225); set it only when the directory lists another one, the SIREN followed by `_` (`SIREN_SIRET`, `SIREN_SUFFIXE`…); checked at boot |
 | `FACTURX_SELLER_EMAIL` | | Printed as a contact; replies to the mailed invoice go there |
 | `FACTURX_SELLER_PHONE` | | Printed |
 | `FACTURX_SELLER_COUNTRY` | `FR` | ISO 3166-1 alpha-2 |
 | `FACTURX_IBAN` | | Payment by SEPA transfer; the checksum is verified at boot |
 | `FACTURX_BIC` | | With the IBAN |
-| `FACTURX_PAYMENT_DAYS` | `30` | Due date when an invoice states none |
-| `FACTURX_VAT_FRANCHISE` | `false` | Micro-business under art. 293 B du CGI: no VAT |
-| `FACTURX_VAT_ON_DEBITS` | `false` | Prints the VAT-on-debits option |
-| `FACTURX_LATE_PENALTIES` | `DEFAULT_LATE_PENALTIES` | The penalty mention; blank means the default, "Pénalités de retard : trois fois le taux d'intérêt légal, exigibles sans rappel" |
+| `FACTURX_PAYMENT_DAYS` | `30` | Due date when an invoice states none. For a French business customer, a due date past 60 days after the invoice, or 45 days end of month, is refused (`FX-DUE-DATE-LIMIT`, Code de commerce, art. L441-10) unless the invoice states a sector derogation with `.derogatory_payment_term()` (art. L441-11) |
+| `FACTURX_VAT_FRANCHISE` | `false` | Micro-business under the VAT franchise: no VAT |
+| `FACTURX_VAT_FRANCHISE_MENTION` | `DEFAULT_VAT_FRANCHISE_MENTION` | A franchise mention of your own. By default the invoice date decides: "TVA non applicable, art. 293 B du code général des impôts" before 2027, "TVA non applicable, art. L. 233-3 du code des impositions sur les biens et services" from 1 January 2027 (see `vat-regimes.md`) |
+| `FACTURX_VAT_ON_DEBITS` | `false` | The seller opted for VAT on debits: printed on every document, and carried in the XML on invoices of services (BT-8, code 5 in CII). Without it, the VAT on services is due when they are paid, and the platform expects a « Encaissée » status from the seller |
+| `FACTURX_LATE_PENALTIES` | `DEFAULT_LATE_PENALTIES` | The penalty mention; blank means the default, "Pénalités de retard : trois fois le taux d'intérêt légal, exigibles sans rappel", the legal floor. A rate of your own may not be lower (Code de commerce, art. L441-10); the package prints the text as given and cannot read a rate in it |
+| `FACTURX_EARLY_PAYMENT_DISCOUNT` | `néant` | The early-payment discount conditions (note AAB), e.g. "2 % pour paiement sous 10 jours ; la taxe déductible est limitée au prix effectivement payé"; `Invoice::early_payment_discount(..)` sets them for one invoice. An early-payment discount is not a `Discount`, which lowers the price and the VAT base |
 | `FACTURX_TEMPLATE` | `facturx.invoice` | Template in `resources/pdf` |
 | `FACTURX_PREFIX` | `F` | Prefix of invoice numbers |
 | `FACTURX_CREDIT_NOTE_PREFIX` | `A` | Prefix of credit-note numbers |
@@ -81,7 +86,7 @@ FACTURX_BIC=AGRIFRPPXXX
 | `FACTURX_DIRECTORY` | `factures` | Directory on that disk, then one per year |
 
 The application refuses to boot on a SIREN, SIRET or IBAN whose check digit is wrong, or an electronic
-address that does not start with the SIREN (`FX-BOOT-SIREN`, `FX-BOOT-SIRET`, `FX-BOOT-IBAN`,
+address that is not the SIREN or the SIREN followed by `_` (`FX-BOOT-SIREN`, `FX-BOOT-SIRET`, `FX-BOOT-IBAN`,
 `FX-BOOT-ADDRESS`). An application that only receives invoices needs no seller at all.
 A missing required variable is reported as `FX-SELLER` when the first invoice is issued.
 
@@ -91,8 +96,34 @@ Outside an application, `FacturX::new(seller, settings)` builds the service from
 ## Invoice numbers
 
 `F-2026-00042`: prefix, year, five digits. `FacturX::next_number` writes them (see `numbering.md`);
-a number you choose yourself is accepted as is.
+a number you choose yourself is accepted as is, and is then yours to keep unique.
 
-## Out of scope
+## What the package does not do
 
-Transmission to a plateforme agréée and the profiles MINIMUM, BASIC and EXTENDED.
+These are out of scope; an invoice that needs them must be issued another way.
+
+- Transmitting invoices to a *plateforme agréée*, and sending the life-cycle statuses, among them
+  the « Encaissée » status a seller of services owes once paid when VAT is due on payment.
+- The Factur-X profiles MINIMUM, BASIC and EXTENDED (EXTENDED-CTC-FR included): no third-party
+  payer, payee or factor, no order or prior-invoice reference per line, no sub-lines.
+- Billing frameworks other than `1`, `2` and `4`: no subcontracting or co-contracting (`S5`, `S6`),
+  no invoice of VAT already collected (`B7`, `S7`, `M7`), no special contracts (`8`).
+- Document types other than 380, 381, 386 and 503: no self-billing, factored invoice (393) or
+  corrective invoice (384).
+- Currencies other than the euro (`FR-CURRENCY`).
+- The margin scheme (second-hand goods, works of art, travel agents), new means of transport, a
+  tax representative, members of a single taxable person (assujetti unique), and the
+  auto-entrepreneur and liquidation mentions; add a mention that applies to you with
+  `Invoice::note(..)`, such as the professional insurance a craftsman must state.
+- Customers outside the e-invoicing directory (a French business that is not liable to VAT or not
+  registered), whose sales go to e-reporting instead: the package addresses every French business
+  through the directory.
+- A generic item name kept apart from its detail for professional secrecy (BT-153 and BT-154), a
+  project, contract or invoiced object reference (BT-11, BT-12, BT-18), an invoicing period (BG-14),
+  and any means of payment but a SEPA transfer.
+- A balance in the customer's favour on an invoice: issue a credit note.
+- Arrhes, which are outside the scope of VAT, and multi-purpose vouchers: neither is an invoice.
+
+The package does not know whether the seller is registered at the RCS or the RM, nor whether the
+delivery address differs from the billing address: set `FACTURX_SELLER_REGISTRATION` and
+`.delivered_to(..)` when they apply.

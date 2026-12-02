@@ -62,7 +62,7 @@ fn hint(code: &str, origin: Origin) -> &'static str {
             "Corrigez FACTURX_SELLER_SIRET (14 chiffres, les 9 premiers sont le SIREN du vendeur), ou retirez-le."
         }
         "FR-SELLER-VAT" => {
-            "Renseignez FACTURX_SELLER_VAT_NUMBER (FR, clé de 2 chiffres, SIREN ; identifiers::vat_number la calcule). Il n'est exigé que sur une facture qui facture de la TVA."
+            "Renseignez FACTURX_SELLER_VAT_NUMBER (FR, clé de 2 chiffres, SIREN ; identifiers::vat_number la calcule). Seul un vendeur en franchise ou exonéré qui ne facture aucune TVA peut s'en passer."
         }
         "FR-BUYER-SIREN" => {
             "Donnez au client un SIREN valide avec Customer::business(nom, siren, adresse), ou utilisez Customer::person pour un particulier."
@@ -75,10 +75,10 @@ fn hint(code: &str, origin: Origin) -> &'static str {
             "Utilisez sur chaque ligne et chaque remise un taux de la liste du flux français : 0, 2,1, 5,5, 10, 20, 8,5, 13, 19,6, 20,6, 7, 1,05, 0,9, 1,75, 9,2 ou 9,6."
         }
         "FR-SELLER-ADDRESS" => {
-            "Retirez FACTURX_SELLER_ELECTRONIC_ADDRESS pour utiliser le SIREN, ou donnez l'adresse inscrite à l'annuaire : 125 caractères au plus, elle commence par le SIREN et n'a que des lettres, chiffres et + - _ /."
+            "Retirez FACTURX_SELLER_ELECTRONIC_ADDRESS pour utiliser le SIREN, ou donnez l'adresse inscrite à l'annuaire : le SIREN suivi de _ (SIREN_SIRET, SIREN_SUFFIXE…), 125 caractères au plus, avec seulement des lettres, chiffres et + - _ /."
         }
         "FR-BUYER-ADDRESS" => {
-            "Donnez au client un SIREN valide avec Customer::business ; son adresse électronique est ce SIREN, ou Customer::electronic_address(..) si son adresse inscrite à l'annuaire commence par le SIREN, n'a que des lettres, chiffres et + - _ / et 125 caractères au plus."
+            "Donnez au client un SIREN valide avec Customer::business ; son adresse électronique est ce SIREN, ou Customer::electronic_address(..) si l'annuaire lui donne une autre adresse : son SIREN suivi de _ (SIREN_SIRET, SIREN_SUFFIXE…), avec seulement des lettres, chiffres et + - _ /, 125 caractères au plus."
         }
         "FR-DUE-DATE" => "Ajoutez .due(date), ou laissez FACTURX_PAYMENT_DAYS la fixer.",
         "FR-FRANCHISE" => "Mettez vat_rate à 0 sur chaque ligne, ou FACTURX_VAT_FRANCHISE=false.",
@@ -86,7 +86,9 @@ fn hint(code: &str, origin: Origin) -> &'static str {
             "Donnez la date de la facture corrigée : Invoice::credit_note(numéro, date, client, numéro_corrigé, date_corrigée), ou corrects.date en JSON."
         }
         "FR-DECIMALS" => "Arrondissez quantity à 4 décimales et unit_price à 6 décimales au plus.",
-        "FR-DATE" => "Datez la facture, et la vente ou la prestation, entre 2000 et 2099.",
+        "FR-DATE" => {
+            "Donnez des dates entre 2000 et 2099 : facture, échéance (et FACTURX_PAYMENT_DAYS), vente ou prestation, factures corrigées ou d'acompte."
+        }
         "FR-CURRENCY" => {
             "Facturez en euros (currency = EUR) : une autre devise demande le total de TVA converti en euros (BT-6, BT-111), que ce paquet ne calcule pas."
         }
@@ -113,7 +115,7 @@ pub fn is_franchise(invoice: &Invoice) -> bool {
             .is_some_and(|c| c.as_str() == FRANCHISE_CODE)
             || v.exemption_reason
                 .as_ref()
-                .is_some_and(|r| r.contains("293 B"))
+                .is_some_and(|r| r.contains("293 B") || r.contains("L. 233-3"))
     })
 }
 
@@ -137,6 +139,12 @@ pub fn registered_siren(party: &Party) -> Option<String> {
 /// France and the overseas departments that have their own ISO 3166 code: Guadeloupe, Martinique,
 /// French Guiana, Réunion, Mayotte.
 pub(crate) const FRENCH_COUNTRIES: [&str; 6] = ["FR", "GP", "MQ", "GF", "RE", "YT"];
+
+/// Where VAT applies, and with it the B2B e-invoicing flow: mainland France, Guadeloupe,
+/// Martinique and Réunion. VAT does not apply in French Guiana and Mayotte (CGI, art. 294-1):
+/// sales to businesses there are e-reported instead (the tax administration's fact sheet on the
+/// overseas departments and collectivities, September 2025).
+pub(crate) const E_INVOICING_COUNTRIES: [&str; 4] = ["FR", "GP", "MQ", "RE"];
 
 fn is_french(party: &Party) -> bool {
     party
@@ -184,14 +192,17 @@ fn check_seller(invoice: &Invoice, issues: &mut Vec<Issue>) {
         }
     }
 
-    let charges_vat = invoice
+    // The seller's VAT number is a mandatory mention (CGI, ann. II, art. 242 nonies A) on an
+    // invoice that charges VAT, and on a reverse charge, an intra-community supply or an export,
+    // whose exemption rests on it.
+    let needs_vat_number = invoice
         .vat_breakdown
         .iter()
-        .any(|v| !v.tax_amount.is_zero());
+        .any(|v| !v.tax_amount.is_zero() || ["AE", "K", "G"].contains(&v.category.as_str()));
     match &seller.vat_identifier {
-        None if charges_vat => issues.push(issue(
+        None if needs_vat_number => issues.push(issue(
             "FR-SELLER-VAT",
-            "Le numéro de TVA intracommunautaire du vendeur est obligatoire sur une facture qui facture de la TVA.",
+            "Le numéro de TVA intracommunautaire du vendeur est obligatoire sur une facture qui facture de la TVA, et sur une autoliquidation, une livraison intracommunautaire ou une exportation.",
         )),
         Some(vat) => {
             if let Some(problem) = french_vat_problem(vat, siren.as_deref()) {
@@ -312,7 +323,7 @@ fn check_addresses(invoice: &Invoice, b2b: bool, ours: bool, issues: &mut Vec<Is
         .is_some_and(|c| SELF_BILLING.contains(&c.as_str()));
 
     let seller = &invoice.seller;
-    if is_french(seller) && (b2b || ours) {
+    if ours || (is_french(seller) && b2b) {
         let siren = registered_siren(seller);
         match &seller.electronic_address {
             None => issues.push(issue(
@@ -364,7 +375,7 @@ fn check_addresses(invoice: &Invoice, b2b: bool, ours: bool, issues: &mut Vec<Is
         Some(id) if b2b && !self_billing => issues.push(issue(
             "FR-BUYER-ADDRESS",
             format!(
-                "L'adresse électronique du client « {} » doit être de schéma 0225 et commencer par son SIREN en B2B.",
+                "L'adresse électronique du client « {} » doit être de schéma 0225 et être son SIREN, ou son SIREN suivi de _, en B2B.",
                 id.content()
             ),
         )),
@@ -415,16 +426,25 @@ fn check_credit_note(invoice: &Invoice, issues: &mut Vec<Issue>) {
     }
 }
 
-/// Quantities have 4 decimals at most (BR-FR-DEC-02) and net prices 6 (BR-FR-DEC-03).
+/// Quantities have 4 decimals at most (BR-FR-DEC-02) and net prices 6 (BR-FR-DEC-03); quantities,
+/// prices and line amounts are written in 19 characters at most, the sign included and the point
+/// not (BR-FR-DEC-01 to 03).
 fn check_decimals(invoice: &Invoice, issues: &mut Vec<Issue>) {
+    let characters = |value: rust_decimal::Decimal| value.mantissa().to_string().len();
     for (index, line) in invoice.lines.iter().enumerate() {
         let quantity = line.quantity.into_decimal().normalize();
         let price = line.price.net_price.into_decimal().normalize();
-        if quantity.scale() > 4 || price.scale() > 6 {
+        let amount = line.net_amount.into_decimal();
+        if quantity.scale() > 4
+            || price.scale() > 6
+            || characters(quantity) > 19
+            || characters(price) > 19
+            || characters(amount) > 19
+        {
             issues.push(issue(
                 "FR-DECIMALS",
                 format!(
-                    "Ligne {} : la quantité ({quantity}) a plus de 4 décimales ou le prix unitaire ({price}) plus de 6.",
+                    "Ligne {} : la quantité ({quantity}) a plus de 4 décimales ou le prix unitaire ({price}) plus de 6, ou la quantité, le prix ou le montant ({amount}) s'écrit en plus de 19 caractères.",
                     index + 1
                 ),
             ));
@@ -432,12 +452,24 @@ fn check_decimals(invoice: &Invoice, issues: &mut Vec<Issue>) {
     }
 }
 
-/// The invoice date and the tax point date fall between 2000 and 2099 (BR-FR-03).
+/// Every date the document carries falls between 2000 and 2099 (BR-FR-03): the invoice, tax point,
+/// due and delivery dates, and the dates of the invoices it refers to.
 fn check_dates(invoice: &Invoice, issues: &mut Vec<Issue>) {
-    let dates = [
+    let mut dates = vec![
         ("de la facture", invoice.issue_date),
         ("d'exigibilité de la TVA", invoice.vat_point_date),
+        ("d'échéance", invoice.due_date),
+        (
+            "de livraison ou de prestation",
+            invoice.delivery.as_ref().and_then(|d| d.date),
+        ),
     ];
+    dates.extend(
+        invoice
+            .preceding_invoices
+            .iter()
+            .map(|p| ("de la facture citée", p.issue_date)),
+    );
     for (what, date) in dates {
         if let Some(date) = date
             && !(2000..=2099).contains(&date.year())
@@ -483,7 +515,9 @@ pub fn check(invoice: &Invoice, origin: Origin) -> Vec<Issue> {
         Origin::Received => (false, b2b.then_some(true)),
     };
 
-    if is_french(&invoice.seller) {
+    // What this package issues goes into the French flow, whatever country the seller gives; a
+    // received invoice is held to these rules when it comes from France.
+    if ours || is_french(&invoice.seller) {
         check_seller(invoice, &mut issues);
         check_numbers(invoice, &mut issues);
         check_vat_rates(invoice, &mut issues);
@@ -557,6 +591,7 @@ mod tests {
         .vat_number("FR46222222226");
         let invoice =
             crate::model::Invoice::new("F-1", en16931::Date::new(2026, 12, 2).unwrap(), customer)
+                .nature(crate::model::Nature::Services)
                 .line(Line::new("Conseil", dec!(1), dec!(100), dec!(20)));
         FacturX::new(seller, Settings::default())
             .prepare(&invoice)
@@ -671,13 +706,13 @@ mod tests {
                 &[],
             ),
             (
-                "foreign seller is not checked",
+                "a seller abroad issuing through this package is checked all the same",
                 |m| {
                     m.seller.address.country = Some(Code::new("DE"));
                     m.seller.legal_registration = None;
                     m.seller.vat_identifier = Some("DE123456789".to_owned());
                 },
-                &[],
+                &["FR-SELLER-SIREN"],
             ),
             (
                 "foreign buyer is not checked",
@@ -787,14 +822,14 @@ mod tests {
                 &["FR-SELLER-ADDRESS"],
             ),
             (
-                "foreign seller is not checked",
+                "a seller abroad issuing through this package is checked all the same",
                 |m| {
                     m.seller.address.country = Some(Code::new("DE"));
                     m.seller.legal_registration = None;
                     m.seller.vat_identifier = None;
                     m.seller.electronic_address = None;
                 },
-                &[],
+                &["FR-SELLER-SIREN", "FR-SELLER-VAT", "FR-SELLER-ADDRESS"],
             ),
         ];
 
@@ -803,6 +838,17 @@ mod tests {
             mutate(&mut invoice);
             assert_eq!(codes(&invoice, Some(true)), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn a_received_invoice_from_a_seller_abroad_is_not_held_to_the_french_rules() {
+        let mut invoice = model();
+        invoice.seller.address.country = Some(Code::new("DE"));
+        invoice.seller.legal_registration = None;
+        invoice.seller.vat_identifier = None;
+        invoice.seller.electronic_address = None;
+
+        assert_eq!(codes(&invoice, None), Vec::<&str>::new());
     }
 
     #[test]

@@ -4,13 +4,14 @@
 
 mod support;
 
-use facturx_laravel_rust::{Invoice, Line};
+use facturx_laravel_rust::{Invoice, Line, Nature};
 use laravel::testing::prelude::*;
 use rust_decimal::dec;
 
 fn main() -> laravel::Result<()> {
     let facturx = support::facturx();
     let invoice = Invoice::new("F-2026-00042", support::today(), support::globex())
+        .nature(Nature::Services)
         .line(Line::new("Conseil", dec!(1), dec!(450), dec!(20)));
 
     let dir = std::env::temp_dir();

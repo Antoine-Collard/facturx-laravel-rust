@@ -11,14 +11,39 @@ First release.
   the treatment note `BAR`, the billing framework BT-23, the mentions `AAB`, `PMD` and `PMT`, the
   invoice number format, the accepted VAT rates, the decimals of quantities and prices, the years,
   and a credit note's reference to the dated invoice it corrects. Invoices are in euros.
-- An invoice paid in full (BT-23 `B2`/`S2`/`M2`) states its date of payment as due date and has no
-  account to pay into.
-- France and its overseas departments (`GP`, `MQ`, `GF`, `RE`, `YT`) are French for every rule.
+- Every document states the nature of its operations, `Nature::Goods`, `Services` or `Mixed`, which
+  sets the billing framework BT-23; there is no default (`FX-NATURE`).
+- An invoice paid in full (BT-23 `B2`/`S2`/`M2`) states its date of payment as due date, which may
+  not follow the invoice, and has no account to pay into.
+- VAT on debits is carried in the XML (BT-8) on invoices of services; the early-payment discount
+  conditions, the franchise mention and the seller's register entry are configurable.
+- Credit notes on deposit invoices (type 503).
+- Notes with a subject code (`Invoice::coded_note`), such as `PAI` or `ABU`.
+- A French business customer is not given more than the legal payment term (`FX-DUE-DATE-LIMIT`).
+- `next_number` takes a number with one upsert, so that requests taking numbers at once queue on the
+  series' row; tested on MySQL, MariaDB and PostgreSQL.
+- A partial payment is carried in a `PAI` note; several deposit invoices are all named, on their
+  lines and in a note. Only the first is in BG-3, and a received invoice citing several is refused,
+  until `en16931-formats` carries the fix proposed upstream.
+- An invoice paid in full states its payment date; a document with nothing to pay and no payment
+  says so.
+- France and its overseas departments (`GP`, `MQ`, `GF`, `RE`, `YT`) are French; the B2B
+  e-invoicing flow covers mainland France, Guadeloupe, Martinique and Réunion, and sales to
+  businesses in French Guiana and Mayotte, where VAT does not apply, are e-reported (`B2BINT`).
+- Directory addresses are the SIREN, or the SIREN followed by `_` (`SIREN_SIRET`,
+  `SIREN_SUFFIXE`…).
+- A private person is told the late interest of the code civil, not the business penalties.
+- A customer outside the e-invoicing directory gives its e-mail, carried as its electronic address
+  (BT-49).
+- The built-in mentions cite the code des impositions sur les biens et services on invoices dated
+  from 1 January 2027 (franchise: art. L. 233-3; intra-community supply and export: art. L. 213-12).
 - French mentions: nature of the operations and the date of the sale or service, early-payment
   discount, late penalties, recovery indemnity, VAT franchise (art. 293 B), reverse charge, VAT on
   debits.
 - SIREN, SIRET, VAT number and IBAN checks; a French business customer must have a SIREN.
-- Invoices, credit notes (381) and deposit invoices (386); a final invoice deducts its deposits.
+- Invoices, credit notes (381) and deposit invoices (386). A final invoice takes its deposits back as
+  lines of quantity −1, before VAT and per rate, so it states only the VAT still owed (XP Z12-014,
+  annex A, cases 20 and 21).
 - Discounts on a line or on the whole invoice, split per VAT rate.
 - Gap-free numbering per kind and year in the database (`database` feature); `next_number` works in a
   handler, a command or a scheduled task.

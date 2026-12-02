@@ -1,4 +1,20 @@
 use en16931::Date;
+use serde::{Deserialize, Deserializer, de::Error as _};
+
+/// An optional date read from JSON, where a blank form field means no date.
+pub(crate) fn deserialize_option<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Date>, D::Error> {
+    match Option::<String>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(text) if text.trim().is_empty() => Ok(None),
+        Some(text) => Date::parse(text.trim()).map(Some).map_err(|e| {
+            D::Error::custom(format!(
+                "[FX-DATE] « {text} » n'est pas une date : écrivez-la AAAA-MM-JJ ({e})."
+            ))
+        }),
+    }
+}
 
 /// Today's date in France (Europe/Paris), by the application's clock.
 ///

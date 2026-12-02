@@ -9,10 +9,14 @@ mod line;
 mod party;
 mod settings;
 
-pub use invoice::{Corrects, Delivery, DepositPaid, Exemption, Invoice, Kind, Nature};
+pub(crate) use invoice::cibs_start;
+pub use invoice::{CodedNote, Corrects, Delivery, DepositPaid, Exemption, Invoice, Kind, Nature};
 pub use line::{Discount, Line};
 pub use party::{Address, Customer, Seller};
-pub use settings::{DEFAULT_LATE_PENALTIES, DEFAULT_TEMPLATE, Prefixes, Settings};
+pub use settings::{
+    DEFAULT_EARLY_PAYMENT_DISCOUNT, DEFAULT_LATE_PENALTIES, DEFAULT_TEMPLATE,
+    DEFAULT_VAT_FRANCHISE_MENTION, Prefixes, Settings,
+};
 
 use crate::identifiers::is_blank;
 

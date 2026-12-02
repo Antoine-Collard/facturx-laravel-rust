@@ -17,7 +17,7 @@ CI validates those PDFs with [Mustang](https://github.com/ZUGFeRD/mustangproject
 Factur-X schematron and the French BR-FR rules) and fails on any warning; to run it locally:
 
 ```shell
-java -jar Mustang-CLI-2.26.0.jar --action validate --source target/conformance/b2b-services.pdf --no-notices
+java -jar Mustang-CLI-2.26.0.jar --action validate --source target/conformance/b2b-mixed.pdf --no-notices
 ```
 
 ## Rules of the code

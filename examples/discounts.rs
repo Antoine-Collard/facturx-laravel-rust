@@ -4,13 +4,14 @@
 
 mod support;
 
-use facturx_laravel_rust::{Discount, Invoice, Line};
+use facturx_laravel_rust::{Discount, Invoice, Line, Nature};
 use rust_decimal::dec;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let facturx = support::facturx();
 
     let invoice = Invoice::new("F-2026-00042", support::today(), support::globex())
+        .nature(Nature::Mixed)
         .line(
             Line::new("Accompagnement stratégique", dec!(3), dec!(450), dec!(20))
                 .discount(Discount::percent(dec!(10)).reason("Remise fidélité")),

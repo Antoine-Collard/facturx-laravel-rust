@@ -1,8 +1,8 @@
 #![allow(dead_code, reason = "each test binary uses a subset of the builders")]
 
 use facturx_laravel_rust::{
-    Address, Customer, Date, Discount, Error, Exemption, FacturX, Invoice, Line, Prepared, Seller,
-    Settings, identifiers,
+    Address, Customer, Date, Discount, Error, Exemption, FacturX, Invoice, Line, Nature, Prepared,
+    Seller, Settings, identifiers,
 };
 use rust_decimal::dec;
 
@@ -46,17 +46,18 @@ pub fn customer() -> Customer {
     .vat_number(identifiers::vat_number(CUSTOMER_SIREN).unwrap())
 }
 
-/// A private person, who needs no SIREN.
+/// A private person, who needs no SIREN, reached at her e-mail.
 pub fn person() -> Customer {
     Customer::person(
         "Jeanne Martin",
         Address::new("3 place aux Herbes", "69003", "Lyon"),
     )
+    .email("jeanne.martin@example.com")
 }
 
-/// An invoice to the business customer, issued on 2026-12-02, with no line yet.
+/// An invoice of services to the business customer, issued on 2026-12-02, with no line yet.
 pub fn draft(number: &str) -> Invoice {
-    Invoice::new(number, date("2026-12-02"), customer())
+    Invoice::new(number, date("2026-12-02"), customer()).nature(Nature::Services)
 }
 
 /// One line at 20 %.
@@ -80,7 +81,7 @@ pub fn invoice() -> Invoice {
 pub fn fully_loaded() -> Invoice {
     let mut loaded = invoice()
         .discount(Discount::percent(dec!(5)).reason("Remise partenaire"))
-        .deducts_deposit("FA-2026-00001", Some(date("2026-11-15")), dec!(600))
+        .deducts_deposit("FA-2026-00001", date("2026-11-15"), dec!(500), dec!(20))
         .purchase_order("BC-7781")
         .delivered_to(Address::new("ZA des Plaines", "38000", "Grenoble"))
         .note("Merci pour votre confiance.");
@@ -97,6 +98,7 @@ pub fn credit_note() -> Invoice {
         "F-2026-00042",
         date("2026-12-02"),
     )
+    .nature(Nature::Services)
     .line(Line::new(
         "Remise commerciale",
         dec!(1),
@@ -106,12 +108,14 @@ pub fn credit_note() -> Invoice {
 }
 
 pub fn deposit() -> Invoice {
-    Invoice::deposit("FA-2026-00001", date("2026-11-15"), customer()).line(Line::new(
-        "Acompte de 30 % sur la mission",
-        dec!(1),
-        dec!(500),
-        dec!(20),
-    ))
+    Invoice::deposit("FA-2026-00001", date("2026-11-15"), customer())
+        .nature(Nature::Services)
+        .line(Line::new(
+            "Acompte de 30 % sur la mission",
+            dec!(1),
+            dec!(500),
+            dec!(20),
+        ))
 }
 
 pub fn reverse_charge(number: &str) -> Invoice {

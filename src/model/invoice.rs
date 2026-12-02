@@ -31,12 +31,18 @@ pub struct Invoice {
     /// Who pays.
     pub customer: Customer,
     pub lines: Vec<Line>,
+    /// Goods, services or both: a mandatory mention, which also sets the billing framework. No
+    /// default: an invoice without it is refused (`FX-NATURE`).
     #[serde(default)]
-    pub nature: Nature,
+    pub nature: Option<Nature>,
     /// The issue date plus the configured payment days when absent. On an invoice paid in full,
-    /// the date it was paid; the issue date when absent.
-    #[serde(default)]
+    /// the date it was paid, which must then be given.
+    #[serde(default, deserialize_with = "crate::date::deserialize_option")]
     pub due_date: Option<Date>,
+    /// A payment term longer than 60 days, or 45 days end of month, that a sector derogation
+    /// allows (Code de commerce, art. L441-11) and the contract states.
+    #[serde(default)]
+    pub derogatory_payment_term: bool,
     /// The customer's purchase order number.
     #[serde(default)]
     pub purchase_order: Option<String>,
@@ -49,9 +55,14 @@ pub struct Invoice {
     /// Why lines at 0 % carry no VAT, outside the franchise.
     #[serde(default)]
     pub exemption: Option<Exemption>,
-    /// An amount already paid, deducted from the amount due.
+    /// An amount already paid, VAT included, deducted from the amount due. Never a deposit invoice:
+    /// take those back with [`deducts_deposit`](Self::deducts_deposit).
     #[serde(default, deserialize_with = "crate::decimal::deserialize_option")]
     pub paid: Option<Decimal>,
+    /// The early-payment discount conditions, printed after `Escompte pour paiement anticipé :`;
+    /// the configured ones when absent.
+    #[serde(default)]
+    pub early_payment_discount: Option<String>,
     #[serde(default)]
     pub kind: Kind,
     /// On a credit note, the invoice it corrects.
@@ -60,12 +71,15 @@ pub struct Invoice {
     /// Discounts on the whole invoice, after the line discounts.
     #[serde(default)]
     pub discounts: Vec<Discount>,
-    /// Deposit invoices already paid, deducted from the amount due.
+    /// Deposit invoices taken back on this final invoice, one entry per VAT rate.
     #[serde(default)]
     pub deposits: Vec<DepositPaid>,
     /// Free notes printed on the invoice and carried in the XML.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Notes with a subject code, printed and carried in the XML.
+    #[serde(default)]
+    pub coded_notes: Vec<CodedNote>,
     /// ISO 4217 code; `EUR` by default.
     #[serde(default = "euro")]
     pub currency: String,
@@ -84,18 +98,21 @@ impl Invoice {
             issue_date,
             customer,
             lines: Vec::new(),
-            nature: Nature::default(),
+            nature: None,
             due_date: None,
+            derogatory_payment_term: false,
             purchase_order: None,
             buyer_reference: None,
             delivery: None,
             exemption: None,
             paid: None,
+            early_payment_discount: None,
             kind: Kind::Invoice,
             corrects: None,
             discounts: Vec::new(),
             deposits: Vec::new(),
             notes: Vec::new(),
+            coded_notes: Vec::new(),
             currency: euro(),
         }
     }
@@ -127,6 +144,22 @@ impl Invoice {
         note
     }
 
+    /// A credit note correcting the deposit invoice numbered `corrects`, issued on
+    /// `corrects_date` (type 503, XP Z12-014 annex A, case 20): the customer books it against the
+    /// deposit, not as a credit note on a sale. Numbered in the credit-note series.
+    #[must_use]
+    pub fn deposit_credit_note(
+        number: impl Into<String>,
+        issue_date: Date,
+        customer: Customer,
+        corrects: impl Into<String>,
+        corrects_date: Date,
+    ) -> Self {
+        let mut note = Self::credit_note(number, issue_date, customer, corrects, corrects_date);
+        note.kind = Kind::DepositCreditNote;
+        note
+    }
+
     /// Adds a line.
     #[must_use]
     pub fn line(mut self, line: Line) -> Self {
@@ -134,17 +167,36 @@ impl Invoice {
         self
     }
 
-    /// Sets the nature of the operations.
+    /// Sets the nature of the operations: goods, services, or both when they are independent. An
+    /// accessory good sold with a service (a part fitted during a repair) follows the service.
     #[must_use]
     pub fn nature(mut self, nature: Nature) -> Self {
-        self.nature = nature;
+        self.nature = Some(nature);
         self
     }
 
-    /// Sets the due date.
+    /// Sets the early-payment discount conditions for this invoice, printed after
+    /// `Escompte pour paiement anticipé :`, e.g. `2 % pour paiement sous 10 jours ; la taxe
+    /// déductible est limitée au prix effectivement payé`.
+    #[must_use]
+    pub fn early_payment_discount(mut self, conditions: impl Into<String>) -> Self {
+        self.early_payment_discount = Some(conditions.into());
+        self
+    }
+
+    /// Sets the due date; on an invoice paid in full, the date it was paid.
     #[must_use]
     pub fn due(mut self, date: Date) -> Self {
         self.due_date = Some(date);
+        self
+    }
+
+    /// Allows a due date past the legal term between businesses, 60 days or 45 days end of month,
+    /// when a sector derogation provides for a longer one (Code de commerce, art. L441-11: sports
+    /// articles, toys, farm machinery…) and the contract states it.
+    #[must_use]
+    pub fn derogatory_payment_term(mut self) -> Self {
+        self.derogatory_payment_term = true;
         self
     }
 
@@ -206,41 +258,35 @@ impl Invoice {
         self
     }
 
-    /// Deducts a deposit invoice already paid, and names it on the invoice.
+    /// Takes back a deposit invoice on this final invoice: `net_amount` is what the deposit
+    /// invoice charged at `vat_rate`, before VAT. Call it once per VAT rate of the deposit invoice.
     ///
-    /// `amount` is what the customer paid, VAT included. A deposit invoice of 500 € excluding VAT
-    /// is 600 € with 20 % VAT, so the final invoice of 1 500 € excluding VAT (1 800 € with VAT)
-    /// deducts 600 and asks for 1 200:
+    /// The deposit comes back as a line of quantity −1, so the VAT of this invoice is only the
+    /// VAT still owed, and the VAT the administration pre-fills from it is right (XP Z12-014,
+    /// annex A, cases 20 and 21). A deposit invoice of 500 € excluding VAT at 20 %, on a mission
+    /// of 1 500 € excluding VAT:
     ///
     /// ```ignore
     /// let invoice = Invoice::new("F-2026-00042", date, customer)
-    ///     .line(Line::new("Accompagnement", dec!(1), dec!(1500), dec!(20)))
-    ///     .deducts_deposit("FA-2026-00001", Some(deposit_date), dec!(600));
-    /// // amount due: 1 800 - 600 = 1 200
+    ///     .line(Line::new("Mission de conseil", dec!(1), dec!(1500), dec!(20)))
+    ///     .deducts_deposit("FA-2026-00001", deposit_date, dec!(500), dec!(20));
+    /// // 1 000 € excluding VAT, 200 € of VAT, 1 200 € to pay
     /// ```
     #[must_use]
     pub fn deducts_deposit(
         mut self,
         number: impl Into<String>,
-        date: Option<Date>,
-        amount: Decimal,
+        date: Date,
+        net_amount: Decimal,
+        vat_rate: Decimal,
     ) -> Self {
         self.deposits.push(DepositPaid {
             number: number.into(),
             date,
-            amount,
+            net_amount,
+            vat_rate,
         });
         self
-    }
-
-    /// Everything already paid: [`paid`](Self::paid) and the deposits. A sum too large to hold
-    /// stays at the largest decimal, which no invoice total reaches.
-    #[must_use]
-    pub fn total_paid(&self) -> Option<Decimal> {
-        self.paid
-            .into_iter()
-            .chain(self.deposits.iter().map(|d| d.amount))
-            .reduce(Decimal::saturating_add)
     }
 
     /// Adds a free note.
@@ -250,10 +296,30 @@ impl Invoice {
         self
     }
 
-    /// Whether this is a credit note.
+    /// Adds a note with its UNTDID 4451 subject code: `PAI` when a third party pays part of the
+    /// invoice, `ABU` for a contractual reserve clause, a retention of payment. One note per code.
+    /// The package writes `AAB`, `PMD`, `PMT` and `BAR` itself, and `PAI` from
+    /// [`paid`](Self::paid) when no `PAI` note is given; a code outside the list is refused by the
+    /// EN 16931 validation.
+    #[must_use]
+    pub fn coded_note(mut self, subject: impl Into<String>, text: impl Into<String>) -> Self {
+        self.coded_notes.push(CodedNote {
+            subject: subject.into(),
+            text: text.into(),
+        });
+        self
+    }
+
+    /// Whether this is a credit note, on a sale or on a deposit invoice.
     #[must_use]
     pub fn is_credit_note(&self) -> bool {
-        self.kind == Kind::CreditNote
+        self.kind.is_credit_note()
+    }
+
+    /// The nature of the operations, once [`FacturX::prepare`](crate::FacturX::prepare) has
+    /// refused an invoice without one.
+    pub(crate) fn operations(&self) -> Nature {
+        self.nature.unwrap_or(Nature::Services)
     }
 
     /// Blank optional fields become absent, so that an empty form field is not taken for a value;
@@ -267,6 +333,7 @@ impl Invoice {
             &mut self.customer.address.line2,
             &mut self.purchase_order,
             &mut self.buyer_reference,
+            &mut self.early_payment_discount,
         ] {
             tidy(field);
         }
@@ -278,6 +345,21 @@ impl Invoice {
             tidy(&mut exemption.code);
         }
         self.notes.retain(|note| !is_blank(note));
+        self.coded_notes
+            .retain(|note| !is_blank(&note.text) || !is_blank(&note.subject));
+        for note in &mut self.coded_notes {
+            note.subject = note.subject.trim().to_uppercase();
+        }
+        // A discount's reason is printed and carried in the XML, where an empty one is an error.
+        let discounts = self
+            .discounts
+            .iter_mut()
+            .chain(self.lines.iter_mut().filter_map(|l| l.discount.as_mut()));
+        for discount in discounts {
+            if is_blank(&discount.reason) {
+                "Remise".clone_into(&mut discount.reason);
+            }
+        }
     }
 }
 
@@ -293,6 +375,8 @@ pub enum Kind {
     CreditNote,
     /// A deposit invoice, a *facture d'acompte* (386).
     Deposit,
+    /// A credit note on a deposit invoice, an *avoir sur facture d'acompte* (503).
+    DepositCreditNote,
 }
 
 impl Kind {
@@ -303,6 +387,7 @@ impl Kind {
             Self::Invoice => "380",
             Self::CreditNote => "381",
             Self::Deposit => "386",
+            Self::DepositCreditNote => "503",
         }
     }
 
@@ -313,7 +398,14 @@ impl Kind {
             Self::Invoice => "Facture",
             Self::CreditNote => "Avoir",
             Self::Deposit => "Facture d'acompte",
+            Self::DepositCreditNote => "Avoir sur acompte",
         }
+    }
+
+    /// Whether the amount is owed to the customer.
+    #[must_use]
+    pub const fn is_credit_note(self) -> bool {
+        matches!(self, Self::CreditNote | Self::DepositCreditNote)
     }
 
     /// The document as a sentence names it: `la facture`, `l'avoir`, `la facture d'acompte`.
@@ -323,19 +415,22 @@ impl Kind {
             Self::Invoice => "la facture",
             Self::CreditNote => "l'avoir",
             Self::Deposit => "la facture d'acompte",
+            Self::DepositCreditNote => "l'avoir sur acompte",
         }
     }
 }
 
-/// What the invoice is for: a mandatory mention since the e-invoicing reform.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What the invoice is for: a mandatory mention since the e-invoicing reform, and the first letter
+/// of the billing framework (BT-23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[allow(missing_docs, reason = "the variants name the nature")]
 #[non_exhaustive]
 pub enum Nature {
+    /// Deliveries of goods only.
     Goods,
-    #[default]
+    /// Services only, an accessory good included.
     Services,
+    /// Goods and services that are independent operations.
     Mixed,
 }
 
@@ -368,6 +463,19 @@ impl Nature {
     }
 }
 
+const INTRA_COMMUNITY_CGI: &str =
+    "Exonération de TVA, article 262 ter, I du code général des impôts";
+const INTRA_COMMUNITY_CIBS: &str =
+    "Exonération de TVA, article L. 213-12, 1° du code des impositions sur les biens et services";
+const EXPORT_CGI: &str = "Exonération de TVA, article 262 I du code général des impôts";
+const EXPORT_CIBS: &str =
+    "Exonération de TVA, article L. 213-12, 2° du code des impositions sur les biens et services";
+
+/// The day VAT moves from the CGI to the code des impositions sur les biens et services.
+pub(crate) fn cibs_start() -> Date {
+    Date::new(2027, 1, 1).expect("a valid date")
+}
+
 /// Why lines at 0 % carry no VAT, when the seller is not under the franchise.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -386,7 +494,8 @@ impl Exemption {
     /// The categories that state their reason in the XML (BT-120, BT-121).
     pub(crate) const CATEGORIES: [&str; 5] = ["E", "AE", "K", "G", "O"];
 
-    /// Reverse charge: the customer accounts for the VAT.
+    /// Reverse charge in France: the French business customer accounts for the VAT (construction
+    /// subcontracting, art. 283 of the CGI…).
     #[must_use]
     pub fn reverse_charge() -> Self {
         Self {
@@ -396,23 +505,52 @@ impl Exemption {
         }
     }
 
-    /// An intra-community supply of goods to a business in another EU country.
+    /// Reverse charge on a service to a business in another EU country, which accounts for the
+    /// VAT in its own country.
+    #[must_use]
+    pub fn eu_reverse_charge() -> Self {
+        Self {
+            category: "AE".to_owned(),
+            reason: "Autoliquidation".to_owned(),
+            code: Some("VATEX-EU-AE".to_owned()),
+        }
+    }
+
+    /// An intra-community supply of goods to a business in another EU country. The mention cites
+    /// the CGI on an invoice dated before 2027, the code des impositions sur les biens et services
+    /// from 1 January 2027.
     #[must_use]
     pub fn intra_community() -> Self {
         Self {
             category: "K".to_owned(),
-            reason: "Exonération de TVA, article 262 ter, I du code général des impôts".to_owned(),
+            reason: INTRA_COMMUNITY_CGI.to_owned(),
             code: Some("VATEX-EU-IC".to_owned()),
         }
     }
 
-    /// An export outside the EU.
+    /// An export of goods outside the EU. The mention cites the CGI on an invoice dated before
+    /// 2027, the code des impositions sur les biens et services from 1 January 2027.
     #[must_use]
     pub fn export() -> Self {
         Self {
             category: "G".to_owned(),
-            reason: "Exonération de TVA, article 262 I du code général des impôts".to_owned(),
+            reason: EXPORT_CGI.to_owned(),
             code: Some("VATEX-EU-G".to_owned()),
+        }
+    }
+
+    /// The mention of a built-in exemption as of `date`: VAT moves from the CGI to the code des
+    /// impositions sur les biens et services on 1 January 2027 (ordonnance n° 2026-671), where
+    /// article L. 213-12 exempts intra-European supplies (1°) and exports of goods (2°). A mention
+    /// of your own is kept as written.
+    pub(crate) fn reason_on(&self, date: Date) -> &str {
+        if date < cibs_start() {
+            return &self.reason;
+        }
+        match self.reason.as_str() {
+            INTRA_COMMUNITY_CGI => INTRA_COMMUNITY_CIBS,
+            EXPORT_CGI => EXPORT_CIBS,
+            reason => reason,
         }
     }
 
@@ -442,7 +580,7 @@ impl Exemption {
 pub struct Delivery {
     #[serde(default)]
     pub address: Option<Address>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::date::deserialize_option")]
     pub date: Option<Date>,
 }
 
@@ -452,22 +590,35 @@ pub struct Delivery {
 #[allow(missing_docs, reason = "that invoice's number and date")]
 pub struct Corrects {
     pub number: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::date::deserialize_option")]
     pub date: Option<Date>,
 }
 
-/// A deposit invoice already paid, deducted from the final invoice.
+/// A note with its UNTDID 4451 subject code (BT-21), printed and carried in the XML: `PAI` when a
+/// third party pays part of the invoice, `ABU` for a contractual reserve clause, `TXD` for a tax
+/// declaration…
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(missing_docs, reason = "a subject code and a text")]
+pub struct CodedNote {
+    pub subject: String,
+    pub text: String,
+}
+
+/// A deposit invoice taken back on the final invoice, at one VAT rate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DepositPaid {
     /// The deposit invoice's number.
     pub number: String,
     /// Its date.
-    #[serde(default)]
-    pub date: Option<Date>,
-    /// The amount paid on it, including VAT.
+    pub date: Date,
+    /// What it charged at this rate, before VAT.
     #[serde(deserialize_with = "crate::decimal::deserialize")]
-    pub amount: Decimal,
+    pub net_amount: Decimal,
+    /// In percent, as on the deposit invoice.
+    #[serde(deserialize_with = "crate::decimal::deserialize")]
+    pub vat_rate: Decimal,
 }
 
 #[cfg(test)]
@@ -511,21 +662,6 @@ mod tests {
     }
 
     #[test]
-    fn what_was_paid_adds_the_deposits_to_the_amount_paid() {
-        let invoice = Invoice::new(
-            "F-1",
-            Date::new(2026, 12, 2).unwrap(),
-            Customer::person("Jeanne Martin", Address::new("1 rue", "69003", "Lyon")),
-        );
-        assert_eq!(invoice.total_paid(), None);
-
-        let invoice = invoice
-            .paid(dec!(100))
-            .deducts_deposit("FA-1", None, dec!(50.5));
-        assert_eq!(invoice.total_paid(), Some(dec!(150.5)));
-    }
-
-    #[test]
     fn an_unknown_field_is_refused_rather_than_ignored() {
         let error = serde_json::from_str::<Invoice>(
             r#"{
@@ -566,7 +702,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(invoice.currency, "EUR");
-        assert_eq!(invoice.nature, Nature::Services);
+        assert_eq!(invoice.nature, None, "no default: an invoice must say it");
         assert_eq!(invoice.customer.address.country, "FR");
         assert_eq!(invoice.lines[0].unit, "C62");
         assert_eq!(invoice.lines[1].unit_price, dec!(80.5));
