@@ -1,0 +1,88 @@
+# Error codes
+
+Every error message starts with a stable code in brackets and ends with what to do. `Error::code()`
+returns the `FX-` code; for a refused invoice (`FX-FRENCH`) each finding inside carries its own `FR-`
+code, and for `FX-EN16931` each line of the report carries the EN 16931 rule (`BR-…`).
+
+A refused invoice (`Error::French`, `Error::En16931`, `Error::Input`) answers **422** in a web handler;
+configuration, template, rendering, archive and mail errors answer 500.
+
+## Refused invoices
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `FX-FRENCH` | The invoice breaks French rules; the `FR-` findings follow | Fix each finding below, then retry |
+| `FX-EN16931` | The invoice breaks EN 16931; the report follows | Fix each rule of the report |
+| `FX-INPUT` | A value cannot be represented and has no more precise code | Read the message; it names the field |
+| `FX-NO-LINES` | The invoice has no line | Add `.line(Line::new(..))` |
+| `FX-NUMBER` | A decimal in JSON is not a number | Write `12.5` or `"12.5"`, with a point, no space or symbol |
+| `FX-AMOUNT` | An amount cannot be represented | Check the decimals and the size of the amount |
+| `FX-ADDRESS` | An address is refused | Check street, post code, city and the ISO 3166-1 alpha-2 country code |
+| `FX-LINE-OVERFLOW` | A line amount is too large to compute | Check `quantity` and `unit_price` |
+| `FX-TOTALS` | The totals cannot be computed | Check quantities, prices, rates, discounts and `paid` |
+| `FX-VAT-RANGE` | A VAT rate is outside 0 to 100 | Use a percentage: 20 for 20 % |
+| `FX-VAT-FRANCHISE-RATE` | A line has a rate under `FACTURX_VAT_FRANCHISE=true` | Set the rate to 0, or leave the franchise |
+| `FX-VAT-NO-EXEMPTION` | A line at 0 % has no exemption outside the franchise | Add `.exemption(..)` |
+| `FX-EXEMPTION-CATEGORY` | The exemption category is unknown | Use `E`, `AE`, `K`, `G` or `O` |
+| `FX-DISCOUNT-SHAPE` | A discount has both or neither of percentage and amount | Use `Discount::percent` or `Discount::amount` |
+| `FX-DISCOUNT-RANGE` | A discount is negative or exceeds its base | Reduce it |
+| `FX-DISCOUNT-MULTI-RATE` | A fixed discount on the whole invoice spans several VAT rates | Use a percentage, or discount a line |
+| `FX-PAID` | `paid` is zero or negative | Remove `.paid(..)` or give a positive amount |
+| `FX-DEPOSIT-AMOUNT` | A deposit amount is zero or negative | Give the amount collected, VAT included |
+| `FX-PAID-EXCEEDS` | Payments and deposits exceed the total including VAT | Check `paid` and the deposit amounts |
+| `FX-DUE-DATE-ORDER` | The due date precedes the invoice date | Fix one of them, or remove `.due(..)` |
+| `FX-DUE-DATE-RANGE` | The computed due date is out of range | Check the issue date and `FACTURX_PAYMENT_DAYS` |
+| `FX-IBAN` | The IBAN is invalid | Fix `FACTURX_IBAN`, or the `Seller::iban` field when the service is built in code |
+
+## Configuration and boot
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `FX-SELLER` | The seller is not configured | Set the missing `FACTURX_SELLER_*` variables, or build the service with `FacturX::new` |
+| `FX-BOOT-SIREN` | `FACTURX_SELLER_SIREN` has a wrong check digit | Fix it in `.env` |
+| `FX-BOOT-SIRET` | `FACTURX_SELLER_SIRET` is wrong or not of that SIREN | Fix it in `.env` |
+| `FX-BOOT-IBAN` | `FACTURX_IBAN` has a wrong checksum | Fix it in `.env` |
+| `FX-BOOT-ADDRESS` | `FACTURX_SELLER_ELECTRONIC_ADDRESS` does not start with the SIREN or has a forbidden character | Fix it in `.env`, or remove it to use the SIREN |
+| `FX-BOOT-PREFIX` | A `FACTURX_*_PREFIX` has more than 24 characters, or one outside letters, digits and `+ - _ /` | Fix it in `.env` |
+| `FX-TEMPLATE-ROOT` | A custom template is set but `resources/pdf` is unknown | Call `FacturX::with_resources(path)`, or reset `FACTURX_TEMPLATE` |
+| `FX-TEMPLATE-MISSING` | The configured template does not exist | Run `laravel facturx:template`, or fix `FACTURX_TEMPLATE` |
+| `FX-TEMPLATE-EXISTS` | `facturx:template` found a published template | Edit it, or delete it to republish |
+
+## Numbering, archive, mail, embedding, commands
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `FX-NUMBERING` | `next_number` failed | Run `laravel migrate` if `facturx_sequences` is missing |
+| `FX-ARCHIVE-DISK` | The archive disk is not configured or fails | Check `FACTURX_DISK` and the storage configuration |
+| `FX-ARCHIVE-EXISTS` | The invoice is already archived | Issue a credit note and a new invoice |
+| `FX-MAIL` | Sending the invoice failed | Check the address and the mailer configuration |
+| `FX-EMBED` | The PDF cannot carry the invoice | Give a PDF/A-3 that is not encrypted and has no invoice yet |
+| `FX-CHECK` | `facturx:check` refused the invoice | Read the findings printed above |
+| `FX-CHECK-READ` | `facturx:check` cannot read the file | Give the path of a Factur-X PDF, or a CII or UBL XML |
+| `FX-SKILL-EXISTS` | `facturx:skill` found the skill already installed | Rerun with `--force` |
+| `FX-DOCS` | `facturx:docs` does not find the `docs` folder | Run `cargo fetch`, or read docs.rs/laravel-facturx |
+
+## French findings
+
+| Code | Rule |
+|---|---|
+| `FR-SELLER-SIREN` | The seller SIREN is present (BT-30, scheme 0002) and its check digit valid |
+| `FR-SELLER-SIRET` | The seller SIRET is valid (BT-29, scheme 0009) and belongs to that SIREN |
+| `FR-SELLER-VAT` | The seller VAT number is present on an invoice that charges VAT, its key and SIREN right |
+| `FR-BUYER-SIREN` | A French business customer has a valid SIREN |
+| `FR-BUYER-VAT` | The customer's French VAT number has the right key and SIREN |
+| `FR-DUE-DATE` | An invoice with an amount due states its due date or payment terms; only fires on received invoices |
+| `FR-CREDIT-NOTE` | A credit note cites the invoice it corrects with its date (BT-25, BT-26; BR-FR-CO-05); checked on issued credit notes |
+| `FR-CURRENCY` | An invoice in another currency than the euro gives its VAT total in euros (BT-6, BT-111; BR-FR-CO-12). This package issues in euros only |
+| `FR-DECIMALS` | Quantities have at most 4 decimals and net unit prices 6 (BR-FR-DEC-02, BR-FR-DEC-03) |
+| `FR-DATE` | The invoice date and the VAT point date fall between 2000 and 2099 (BR-FR-03) |
+| `FR-FRANCHISE` | An invoice under the franchise charges no VAT |
+| `FR-NUMBER` | The invoice number and the invoices it references have at most 35 characters among letters, digits and `+ - _ /` (BR-FR-01, BR-FR-02) |
+| `FR-VAT-RATE` | Every VAT rate is one the French flow accepts: 0, 10, 13, 20, 8.5, 19.6, 2.1, 5.5, 7, 20.6, 1.05, 0.9, 1.75, 9.2, 9.6 (BR-FR-16) |
+| `FR-SELLER-ADDRESS` | The seller electronic address (BT-34) is present; with scheme 0225 it starts with the SIREN and uses letters, digits and `+ - _ /` (BR-FR-13, BR-FR-23); at most 125 characters (BR-FR-25) |
+| `FR-BUYER-ADDRESS` | A B2B customer has an electronic address (BT-49) of scheme 0225 that starts with its SIREN (BR-FR-12, BR-FR-21); at most 125 characters (BR-FR-25) |
+
+The `BR-FR-…` references are the rules of the French B2B flow (DGFiP schematron "BR-FR Flux 2",
+v1.3.0 of 2026-02-16), which the Mustang validator also applies.
+
+A reverse-charge exemption carries the VATEX code `VATEX-FR-AE`, which is not an error code.

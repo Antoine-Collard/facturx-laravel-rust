@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The oldest Rust the crate claims (rust-version in Cargo.toml) still builds it. `database` needs
+  # a database backend to compile, which an application picks: SQLite here, as on docs.rs.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --features pdf,database,laravel-rust/database-sqlite
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --all-targets --no-default-features -- -D warnings
+      - run: cargo test --all-features
+      - name: Documentation, with the features docs.rs builds
+        run: cargo doc --no-deps --features pdf,database,laravel-rust/database-sqlite
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Files of the published package
+        run: cargo package --list --allow-dirty > /dev/null
+      - name: Run the examples
+        run: |
+          for e in issue credit_note deposit discounts vat_regimes receive fake numbering pdf archive_and_mail; do
+            cargo run -q --all-features --example $e
+          done
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Validation with Mustang (veraPDF, the Factur-X schematron and the French BR-FR rules)
+        # Every PDF must be valid with no warning. The private customer alone is outside the B2B
+        # flow: it has no directory address (BR-FR-12) and owes no recovery indemnity (BR-FR-05 PMT).
+        run: |
+          cargo run --example demo --all-features
+          cargo run --example conformance --all-features
+          curl -sSL -o mustang.jar https://github.com/ZUGFeRD/mustangproject/releases/download/core-2.26.0/Mustang-CLI-2.26.0.jar
+          echo "42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736  mustang.jar" | sha256sum -c -
+          failed=0
+          for pdf in target/demo/F-2026-00042.pdf target/conformance/*.pdf; do
+            # Mustang exits non-zero on an invalid file; the report below says why.
+            java -jar mustang.jar --action validate --source "$pdf" --no-notices > report.xml 2>/dev/null || true
+            remarks=$(grep -oE '\[ID [A-Za-z0-9_-]+\]' report.xml | sort -u | tr '\n' ' ')
+            allowed=""
+            case "$pdf" in *b2c-person.pdf) allowed="BR-FR-05_BT-22_PMT BR-FR-12_BT-49" ;; esac
+            unexpected=""
+            for id in $(echo "$remarks" | grep -oE '[A-Za-z0-9_-]+\]' | tr -d ']'); do
+              case " $allowed " in *" $id "*) ;; *) unexpected="$unexpected $id" ;; esac
+            done
+            if ! grep -q '<summary status="valid"/>' report.xml || [ -n "$unexpected" ] || grep -q '<error' report.xml; then
+              echo "FAIL $pdf:$unexpected"; cat report.xml; failed=1
+            else
+              echo "ok   $pdf"
+            fi
+          done
+          exit $failed
