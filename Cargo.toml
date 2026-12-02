@@ -1,0 +1,75 @@
+[package]
+name = "laravel-facturx"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "French e-invoicing for Laravel Rust: Factur-X / ZUGFeRD PDF/A-3 invoices checked against EN 16931 and French rules, with credit notes, deposits, gap-free numbering and inspection of received invoices"
+license = "MIT"
+repository = "https://github.com/Antoine-Collard/laravel-facturx"
+documentation = "https://docs.rs/laravel-facturx"
+readme = "README.md"
+keywords = ["factur-x", "zugferd", "en16931", "e-invoicing", "laravel"]
+categories = ["web-programming", "finance"]
+include = ["src/**/*", "templates/**/*", "database/**/*", "docs/**/*", "skills/**/*", "examples/**/*", "tests/**/*", "build.rs", "README.md", "LICENSE.md", "CHANGELOG.md"]
+
+# `database` needs a database backend to compile, which the application picks; docs.rs takes SQLite.
+[package.metadata.docs.rs]
+features = ["pdf", "database", "laravel-rust/database-sqlite"]
+
+[features]
+default = ["pdf"]
+# Render the visible invoice with Typst and embed the Factur-X XML into it.
+pdf = ["dep:typst-laravel"]
+# Gap-free invoice numbers kept in the application's database.
+database = ["laravel-rust/database"]
+
+[dependencies]
+en16931 = { version = "0.11.0", features = ["serde"] }
+en16931-formats = { version = "0.11.0", default-features = false, features = ["cii", "zugferd"] }
+laravel-rust = { version = "0.1.4", default-features = false }
+rust_decimal = { version = "1.43", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+typst-laravel = { version = "0.1.0", optional = true }
+
+[[test]]
+name = "laravel"
+required-features = ["pdf"]
+
+[[test]]
+name = "numbering"
+required-features = ["database"]
+
+[[example]]
+name = "demo"
+required-features = ["pdf"]
+
+[[example]]
+name = "pdf"
+required-features = ["pdf"]
+
+[[example]]
+name = "conformance"
+required-features = ["pdf"]
+
+[[example]]
+name = "archive_and_mail"
+required-features = ["pdf"]
+
+[[example]]
+name = "numbering"
+required-features = ["database"]
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite"] }
+rust_decimal = { version = "1.43", features = ["macros"] }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+
+[lints.rust]
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
