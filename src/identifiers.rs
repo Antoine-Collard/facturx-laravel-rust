@@ -48,9 +48,16 @@ pub(crate) fn address_problem(address: &str, siren: Option<&str>) -> Option<&'st
             "ne respecte pas le format autorisé (lettres, chiffres, + - _ / ; ni espace ni point)",
         );
     }
+    // The directory's forms: SIREN, SIREN_SIRET, SIREN_SIRET_CODEROUTAGE, SIREN_SUFFIXE (XP Z12-014,
+    // annex A, § « adresses de facturation électroniques »).
     siren
-        .filter(|siren| !address.starts_with(normalize(siren).as_str()))
-        .map(|_| "ne commence pas par le SIREN")
+        .map(normalize)
+        .filter(|siren| {
+            address
+                .strip_prefix(siren.as_str())
+                .is_none_or(|rest| !rest.is_empty() && !rest.starts_with('_'))
+        })
+        .map(|_| "doit être le SIREN, ou le SIREN suivi de _ (SIREN_SIRET, SIREN_SUFFIXE…)")
 }
 
 /// Whether a value is empty or only whitespace, as a blank form field or `.env` line is.
@@ -227,6 +234,13 @@ mod tests {
         assert_eq!(address_problem("111111118_FACT", Some("111111118")), None);
         assert!(address_problem("222222226", Some("111111118")).is_some());
         assert!(address_problem("111111118 FACT", Some("111111118")).is_some());
+        // The directory's forms: SIREN, then _SIRET, _SIRET_CODEROUTAGE or _SUFFIXE.
+        assert_eq!(
+            address_problem("111111118_11111111800019_SERVICE", Some("111111118")),
+            None
+        );
+        assert!(address_problem("1111111180", Some("111111118")).is_some());
+        assert!(address_problem("111111118FACT", Some("111111118")).is_some());
         assert_eq!(address_problem("anything", None), None);
     }
 

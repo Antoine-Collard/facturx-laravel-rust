@@ -76,6 +76,7 @@ impl Default for Address {
 
 /// The business issuing the invoice. Usually built from the configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[allow(missing_docs, reason = "plain seller fields")]
 pub struct Seller {
     /// Company name (raison sociale), or the entrepreneur's name.
@@ -88,16 +89,22 @@ pub struct Seller {
     /// Intra-community VAT number. Absent only under the VAT franchise.
     #[serde(default)]
     pub vat_number: Option<String>,
-    /// Legal form and share capital, e.g. `SAS au capital de 10 000 €`, or `EI`.
+    /// Legal form and share capital, e.g. `SAS au capital de 10 000 €`. An individual entrepreneur
+    /// puts `EI` here and also in [`name`](Self::name): `Jeanne Martin EI`.
     #[serde(default)]
     pub legal_form: Option<String>,
+    /// The trade or crafts register entry, with the city of its registry: `RCS Lyon 111 111 118`,
+    /// `RM 69`. Mandatory for a registered business (Code de commerce, art. R123-237).
+    #[serde(default)]
+    pub registration: Option<String>,
     /// Registered office.
     pub address: Address,
     /// Billing e-mail address.
     #[serde(default)]
     pub email: Option<String>,
-    /// The seller's address in the e-invoicing directory (BT-34, scheme 0225). It must start with
-    /// the SIREN and use only letters, digits and `+ - _ /`. The SIREN itself when absent.
+    /// The seller's address in the e-invoicing directory (BT-34, scheme 0225): the SIREN followed
+    /// by `_` (`SIREN_SIRET`, `SIREN_SUFFIXE`…), in letters, digits and `+ - _ /`. The SIREN itself
+    /// when absent.
     #[serde(default)]
     pub electronic_address: Option<String>,
     #[serde(default)]
@@ -116,6 +123,7 @@ impl Seller {
             &mut self.siret,
             &mut self.vat_number,
             &mut self.legal_form,
+            &mut self.registration,
             &mut self.email,
             &mut self.electronic_address,
             &mut self.phone,
@@ -147,9 +155,10 @@ pub struct Customer {
     pub address: Address,
     #[serde(default)]
     pub email: Option<String>,
-    /// For a French business: its address in the e-invoicing directory (BT-49, scheme 0225). It
-    /// must start with the SIREN and use only letters, digits and `+ - _ /`. The SIREN itself when
-    /// absent. Other customers have no such address; their e-mail is carried instead.
+    /// For a French business: its address in the e-invoicing directory (BT-49, scheme 0225): the
+    /// SIREN followed by `_` (`SIREN_SIRET`, `SIREN_SUFFIXE`…), in letters, digits and `+ - _ /`.
+    /// The SIREN itself when absent. Other customers have no such address; their e-mail is carried
+    /// instead.
     #[serde(default)]
     pub electronic_address: Option<String>,
 }
@@ -193,9 +202,16 @@ impl Customer {
         }
     }
 
-    /// A business in France: the French B2B e-invoicing flow applies to it.
+    /// A business in France, overseas departments included: French commercial law applies to it.
     pub(crate) fn is_french_business(&self) -> bool {
         self.business && crate::french::FRENCH_COUNTRIES.contains(&self.address.country.as_str())
+    }
+
+    /// A business where the B2B e-invoicing flow applies: in France, except French Guiana and
+    /// Mayotte, where VAT does not apply and sales are e-reported.
+    pub(crate) fn is_in_e_invoicing_flow(&self) -> bool {
+        self.business
+            && crate::french::E_INVOICING_COUNTRIES.contains(&self.address.country.as_str())
     }
 
     /// Sets the customer's address in the e-invoicing directory, when it is not its SIREN.

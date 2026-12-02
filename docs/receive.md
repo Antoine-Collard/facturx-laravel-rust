@@ -19,8 +19,9 @@ match inspection.into_result() {
 - `invoice()`: the invoice that was read, even when it is not acceptable.
 - `french`: the French findings, each with its `FR-` code (see `errors.md`).
 
-The French rules checked on a received invoice: valid seller SIREN and SIRET, seller VAT number
-(outside the franchise), buyer SIREN for a French business, buyer VAT number key, an invoice under the
+The French rules checked on a received invoice from a French seller: valid seller SIREN and SIRET,
+seller VAT number (on an invoice that charges VAT, a reverse charge, an intra-community supply or an
+export), buyer SIREN for a French business, buyer VAT number key, an invoice under the
 franchise charging no VAT, and `FR-DUE-DATE`: a due date or payment terms. `FR-DUE-DATE` can only
 fire on received invoices; an invoice you issue always gets a due date.
 
@@ -35,5 +36,10 @@ unreadable path as `FX-CHECK-READ`.
 
 For invoices uploaded through a form, do not use Laravel's `mimes` rule: it sniffs the content and
 rejects XML.
+
+Known limit: a final invoice that cites several deposit invoices in BG-3 is valid Factur-X, but
+`en16931-formats` 0.11 reads it against the stricter D16B schema and refuses it with « duplicate
+…/InvoiceReferencedDocument ». The fix is proposed upstream; until it is released, check such an
+invoice by hand.
 
 Runnable: `examples/receive.rs`.

@@ -51,7 +51,7 @@ FACTURX_IBAN=FR7630006000011234567890189
 
 ```rust
 use laravel::container::Inject;
-use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
+use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line, Nature};
 use rust_decimal::dec;
 
 pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
@@ -61,8 +61,9 @@ pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
         Address::new("5 avenue des Tilleuls", "75011", "Paris"),
     );
     let invoice = Invoice::new("F-2026-00042", Date::new(2026, 12, 2)?, customer)
+        .nature(Nature::Services) // mandatory: Goods, Services or Mixed
         .line(Line::new("Accompagnement stratégique", dec!(3), dec!(450), dec!(20)).unit("DAY"))
-        .line(Line::new("Livre blanc imprimé", dec!(10), dec!(12.50), dec!(5.5)));
+        .line(Line::new("Synthèse écrite", dec!(1), dec!(300), dec!(20)));
 
     facturx.pdf(&invoice).await
 }
@@ -72,7 +73,7 @@ What you get from that one call:
 
 - **French mentions, written for you.** Nature of the operations, early-payment discount, late
   penalties, the 40 € recovery indemnity for business customers, the art. 293 B franchise mention,
-  reverse charge, VAT on debits.
+  reverse charge, VAT on debits (also carried in the XML, BT-8).
 - **Identifiers checked before anything is issued.** SIREN, SIRET and French VAT numbers.
 - **EN 16931 validation.** An invoice that would be rejected is never produced.
 - **One source of truth.** Totals and VAT are computed once, per rate, in fixed-point decimals; the PDF
@@ -98,10 +99,13 @@ let due = prepared.invoice().totals.due.into_decimal();
 
 ```rust
 let credit_note = Invoice::credit_note("A-2026-00001", date, customer.clone(), "F-2026-00042", issue_date)
+    .nature(Nature::Services)
     .line(Line::new("Remise commerciale", dec!(1), dec!(100), dec!(20)));
 let deposit = Invoice::deposit("FA-2026-00001", deposit_date, customer)
+    .nature(Nature::Services)
     .line(Line::new("Acompte de 30 %", dec!(1), dec!(500), dec!(20)));
-// the final invoice: .deducts_deposit("FA-2026-00001", Some(deposit_date), dec!(600))
+// the final invoice takes it back before VAT, per rate: .deducts_deposit("FA-2026-00001", deposit_date, dec!(500), dec!(20))
+// never .paid(..) for a deposit: the final invoice would declare the deposit's VAT a second time
 ```
 
 **Discounts** ([docs/discounts.md](docs/discounts.md)):
@@ -115,8 +119,9 @@ invoice.discount(Discount::percent(dec!(5)).reason("Remise partenaire")) // whol
 intra-community, export, foreign customers.
 
 ```rust
-invoice.exemption(Exemption::reverse_charge());   // a 0 % line outside the franchise needs a reason
-invoice.exemption(Exemption::intra_community());  // .delivered_to(address).delivered_on(date)
+invoice.exemption(Exemption::reverse_charge());    // a 0 % line outside the franchise needs a reason
+invoice.exemption(Exemption::eu_reverse_charge()); // a service to a business elsewhere in the EU
+invoice.exemption(Exemption::intra_community());   // .delivered_to(address).delivered_on(date)
 // franchise: FACTURX_VAT_FRANCHISE=true, every line at 0 %
 ```
 
@@ -124,10 +129,12 @@ invoice.exemption(Exemption::intra_community());  // .delivered_to(address).deli
 the transaction that saves the invoice.
 
 ```rust
-let number = db::transaction(async |_| {
+let invoice = db::transaction(async |_| {
     let number = facturx.next_number(Kind::Invoice, date).await?; // F-2026-00001, then 00002...
-    db::table("invoices").insert(values! { number: number.clone(), order_id: order_id }).await?;
-    Ok(number)
+    let invoice = Invoice::new(number, date, customer).nature(Nature::Services).line(line);
+    facturx.prepare(&invoice)?; // refused: rolled back, the number is given back
+    db::table("invoices").insert(values! { number: invoice.number.clone(), order_id: order_id }).await?;
+    Ok(invoice)
 })
 .await?;
 ```

@@ -2,7 +2,8 @@
 #![allow(dead_code, reason = "each example uses a subset")]
 
 use facturx_laravel_rust::{
-    Address, Customer, Date, Discount, FacturX, Invoice, Line, Seller, Settings, identifiers,
+    Address, Customer, Date, Discount, FacturX, Invoice, Line, Nature, Seller, Settings,
+    identifiers,
 };
 use rust_decimal::dec;
 
@@ -43,6 +44,7 @@ pub fn today() -> Date {
 /// Every feature the template prints: discounts, a deposit, a delivery address, a note.
 pub fn fully_loaded() -> Invoice {
     let mut loaded = Invoice::new("F-2026-00042", today(), globex())
+        .nature(Nature::Mixed)
         .line(Line::new("Accompagnement stratégique", dec!(3), dec!(450), dec!(20)).unit("DAY"))
         .line(Line::new(
             "Livre blanc imprimé",
@@ -51,7 +53,12 @@ pub fn fully_loaded() -> Invoice {
             dec!(5.5),
         ))
         .discount(Discount::percent(dec!(5)).reason("Remise partenaire"))
-        .deducts_deposit("FA-2026-00001", Date::new(2026, 11, 15).ok(), dec!(600))
+        .deducts_deposit(
+            "FA-2026-00001",
+            Date::new(2026, 11, 15).expect("a valid date"),
+            dec!(500),
+            dec!(20),
+        )
         .purchase_order("BC-7781")
         .delivered_to(Address::new("ZA des Plaines", "38000", "Grenoble"))
         .note("Merci pour votre confiance.");

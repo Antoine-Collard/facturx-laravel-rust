@@ -17,7 +17,7 @@ Read the page of the task in `references/`; the index is `references/llms.txt`. 
 | Build and issue an invoice, totals, web handler | `references/issue.md` |
 | Avoir (credit note), acompte (deposit) and the final invoice | `references/credit-notes-and-deposits.md` |
 | Discounts on a line or the whole invoice | `references/discounts.md` |
-| Franchise art. 293 B, reverse charge, intra-community, export | `references/vat-regimes.md` |
+| Franchise art. 293 B, reverse charge, intra-community, export, VAT on debits | `references/vat-regimes.md` |
 | Gap-free numbers | `references/numbering.md` |
 | Archive and mail the PDF | `references/archive-and-mail.md` |
 | Check a received invoice | `references/receive.md` |
@@ -28,11 +28,14 @@ Read the page of the task in `references/`; the index is `references/llms.txt`. 
 
 ## Rules that hold everywhere
 
-- Numbers are written `F-2026-00042`: prefix, year, five digits; `FacturX::next_number` hands them out (feature `database`).
-- A French business customer must have a valid SIREN. The seller VAT number is required on any invoice that charges VAT.
+- Every document says what it sells: `.nature(Nature::Goods)`, `Nature::Services` or `Nature::Mixed` (`FX-NATURE` without it). A good that only goes with a service follows the service.
+- Numbers are written `F-2026-00042`: prefix, year, five digits; `FacturX::next_number` hands them out (feature `database`), inside the transaction that saves the invoice, with `facturx.prepare(&invoice)?` before the commit so a refused invoice gives its number back.
+- A French business customer must have a valid SIREN. The seller VAT number is required on any invoice that charges VAT, and on a reverse charge, an intra-community supply or an export.
+- A final invoice takes a deposit back with `.deducts_deposit(number, date, amount_before_vat, rate)`, never with `.paid(..)`, which would declare the deposit's VAT twice.
 - Invoices are in euros; an avoir gives the number and the date of the invoice it corrects.
-- The electronic addresses of the French B2B flow (scheme 0225) are the SIRENs by default; set `FACTURX_SELLER_ELECTRONIC_ADDRESS` or `Customer::electronic_address(..)` only when the e-invoicing directory lists another address, which starts with the SIREN.
-- Invoices to a private person (`Customer::person`) are outside the B2B flow: no directory address and no recovery indemnity.
+- The electronic addresses of the French B2B flow (scheme 0225) are the SIRENs by default; set `FACTURX_SELLER_ELECTRONIC_ADDRESS` or `Customer::electronic_address(..)` only when the e-invoicing directory lists another address, the SIREN followed by `_` (`SIREN_SIRET`, `SIREN_SUFFIXE`…).
+- Invoices to a private person (`Customer::person`) or a business abroad are outside the B2B flow: give the customer's `.email(..)`, which the invoice carries as its electronic address; a note says the recovery indemnity does not apply to a private person.
+- An invoice paid in full gives its payment date with `.due(date)`; a credit note takes neither `.paid(..)` nor `.due(..)`.
 - A line at 0 % outside the franchise needs `.exemption(..)`.
 - `archive` refuses to write over an archived invoice: issue an avoir, then a new invoice.
 - Every error starts with a code (`Error::code()`) and ends with an `À faire :` line: apply it, then retry.

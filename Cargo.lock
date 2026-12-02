@@ -5469,9 +5469,9 @@ dependencies = [
 
 [[package]]
 name = "typst-laravel"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ae1d8c6ce0a3a99e7f37ed319de10aced372194705503938bfec610fd2fb89c"
+checksum = "cf134e38f1be140cbd24d1e76ea721afabf9833ac9a70a043a0161649dedc740"
 dependencies = [
  "ciborium",
  "laravel-rust",

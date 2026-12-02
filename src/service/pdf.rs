@@ -219,7 +219,7 @@ impl FacturX {
     /// When the mail cannot be sent.
     pub async fn mail(&self, pdf: &InvoicePdf, to: &str) -> laravel::Result<()> {
         let view = &pdf.view;
-        let amount = if pdf.kind == Kind::CreditNote {
+        let amount = if pdf.kind.is_credit_note() {
             format!("d'un montant de {}", view.totals.due)
         } else if view.paid_in_full {
             format!(

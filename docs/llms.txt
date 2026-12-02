@@ -8,8 +8,8 @@ Every page below is plain Markdown in the `docs/` folder of the package; `larave
 
 - [setup.md](setup.md): install, features, provider, every FACTURX_* variable, Rust version, what is out of scope
 - [issue.md](issue.md): build an invoice, prepare it, get the XML or the Factur-X PDF, read the totals, answer from a web handler
-- [credit-notes-and-deposits.md](credit-notes-and-deposits.md): correct an invoice with an avoir, bill an acompte, then deduct it from the final invoice
-- [discounts.md](discounts.md): discounts on a line or on the whole invoice, and the cases they refuse
+- [credit-notes-and-deposits.md](credit-notes-and-deposits.md): correct an invoice with an avoir, bill an acompte, then take it back on the final invoice; avoir on an acompte (type 503)
+- [discounts.md](discounts.md): discounts on a line or on the whole invoice, the cases they refuse, and the early-payment discount (escompte)
 - [vat-regimes.md](vat-regimes.md): franchise en base (art. 293 B), reverse charge, intra-community supply, export, VAT on debits, foreign customers
 - [numbering.md](numbering.md): gap-free invoice numbers in the database, in the transaction that saves the invoice
 - [archive-and-mail.md](archive-and-mail.md): file the PDF on a disk and mail it to the customer

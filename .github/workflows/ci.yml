@@ -25,6 +25,55 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --features pdf,database,laravel-rust/database-sqlite
 
+  # Numbering on the database servers an application may use, with requests taking numbers at once.
+  numbering-servers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: mysql
+            feature: mysql
+            url: mysql://root:facturx@127.0.0.1:3306/facturx
+          - backend: mariadb
+            feature: mysql
+            url: mariadb://root:facturx@127.0.0.1:3307/facturx
+          - backend: postgres
+            feature: postgres
+            url: postgres://postgres:facturx@127.0.0.1:5432/facturx
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: facturx
+          MYSQL_DATABASE: facturx
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-retries 20
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: facturx
+          MARIADB_DATABASE: facturx
+        ports: ["3307:3306"]
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 20
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: facturx
+          POSTGRES_DB: facturx
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.backend }}
+      - run: cargo test --features database,laravel-rust/database-${{ matrix.feature }} --test numbering_server -- --nocapture
+        env:
+          FACTURX_TEST_DATABASE_URL: ${{ matrix.url }}
+          FACTURX_REQUIRE_SERVER: "1"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -37,6 +86,7 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo clippy --all-targets --no-default-features -- -D warnings
       - run: cargo test --all-features
+      - run: cargo test --no-default-features
       - name: Documentation, with the features docs.rs builds
         run: cargo doc --no-deps --features pdf,database,laravel-rust/database-sqlite
         env:
@@ -53,8 +103,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Validation with Mustang (veraPDF, the Factur-X schematron and the French BR-FR rules)
-        # Every PDF must be valid with no warning. The private customer alone is outside the B2B
-        # flow: it has no directory address (BR-FR-12) and owes no recovery indemnity (BR-FR-05 PMT).
+        # Every PDF must be valid with no warning at all.
         run: |
           cargo run --example demo --all-features
           cargo run --example conformance --all-features
@@ -65,12 +114,7 @@ jobs:
             # Mustang exits non-zero on an invalid file; the report below says why.
             java -jar mustang.jar --action validate --source "$pdf" --no-notices > report.xml 2>/dev/null || true
             remarks=$(grep -oE '\[ID [A-Za-z0-9_-]+\]' report.xml | sort -u | tr '\n' ' ')
-            allowed=""
-            case "$pdf" in *b2c-person.pdf) allowed="BR-FR-05_BT-22_PMT BR-FR-12_BT-49" ;; esac
-            unexpected=""
-            for id in $(echo "$remarks" | grep -oE '[A-Za-z0-9_-]+\]' | tr -d ']'); do
-              case " $allowed " in *" $id "*) ;; *) unexpected="$unexpected $id" ;; esac
-            done
+            unexpected=$(echo "$remarks" | grep -oE '[A-Za-z0-9_-]+\]' | tr -d ']' | tr '\n' ' ')
             if ! grep -q '<summary status="valid"/>' report.xml || [ -n "$unexpected" ] || grep -q '<error' report.xml; then
               echo "FAIL $pdf:$unexpected"; cat report.xml; failed=1
             else

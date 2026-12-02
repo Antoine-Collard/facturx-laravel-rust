@@ -15,18 +15,33 @@ use en16931::{
 use rust_decimal::Decimal;
 
 use crate::error::Error;
-use crate::format::french_date;
+use crate::format::{french_date, french_number};
 use crate::identifiers::{
     ADDRESS_SCHEME, FRANCHISE_CODE, SIREN_SCHEME, SIRET_SCHEME, is_blank, normalize,
 };
 use crate::mentions::{self, Mention};
-use crate::model::{Address, Customer, Discount, Exemption, Invoice, Kind, Line, Seller, Settings};
+use crate::model::{
+    Address, Customer, Discount, Exemption, Invoice, Kind, Line, Nature, Seller, Settings,
+};
 
 /// UNTDID 5189 allowance reason code: discount.
 const DISCOUNT_CODE: &str = "95";
 
 /// `whose` says which address it is in the error: `du vendeur`, `du client` or `de livraison`.
 fn address(address: &Address, whose: &str) -> Result<PostalAddress, Error> {
+    // A French address has a street, a post code and a city. Some countries have no post codes, so
+    // abroad the city is enough, and a blank field is left out rather than written empty.
+    let french = crate::french::FRENCH_COUNTRIES.contains(&address.country.as_str());
+    let required: &[&String] = if french {
+        &[&address.street, &address.post_code, &address.city]
+    } else {
+        &[&address.city]
+    };
+    if required.iter().any(|field| is_blank(field)) {
+        return Err(Error::Input(format!(
+            "[FX-ADDRESS] L'adresse {whose} est incomplète : la rue (street), le code postal (post_code) et la ville (city) sont obligatoires en France, la ville (city) à l'étranger."
+        )));
+    }
     let mut postal = PostalAddress::new(
         address.street.as_str(),
         address.city.as_str(),
@@ -40,6 +55,12 @@ fn address(address: &Address, whose: &str) -> Result<PostalAddress, Error> {
         ))
     })?;
     postal.line2.clone_from(&address.line2);
+    if is_blank(&address.street) {
+        postal.line1 = None;
+    }
+    if is_blank(&address.post_code) {
+        postal.post_code = None;
+    }
     Ok(postal)
 }
 
@@ -69,9 +90,13 @@ fn seller_party(seller: &Seller) -> Result<Party, Error> {
         // a VAT number, as under the franchise, gives its SIREN as its tax registration.
         party.tax_registration = Some(normalize(&seller.siren));
     }
-    party
-        .additional_legal_information
-        .clone_from(&seller.legal_form);
+    // BT-33: the legal form and share capital, then the trade or crafts register entry.
+    let legal: Vec<&str> = [&seller.legal_form, &seller.registration]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    party.additional_legal_information = (!legal.is_empty()).then(|| legal.join(" · "));
     // BT-34 is mandatory in the French flow (BR-FR-13): the address registered in the e-invoicing
     // directory, which is the SIREN unless the seller registered another one.
     let address = seller
@@ -93,10 +118,10 @@ fn buyer_party(customer: &Customer) -> Result<Party, Error> {
         party.legal_registration = Some(Identifier::schemed(normalize(siren), SIREN_SCHEME));
     }
     party.vat_identifier = customer.vat_number.as_deref().map(normalize);
-    // BT-49: a French business is reached through the e-invoicing directory, at its SIREN unless
-    // it registered another address. Anyone else is outside that flow and has no such address:
-    // their e-mail stands in when given (scheme EM).
-    party.electronic_address = if customer.is_french_business() {
+    // BT-49: a business in the e-invoicing flow is reached through the directory, at its SIREN
+    // unless it registered another address. Anyone else is outside that flow and has no such
+    // address: their e-mail stands in when given (scheme EM).
+    party.electronic_address = if customer.is_in_e_invoicing_flow() {
         customer
             .electronic_address
             .clone()
@@ -144,31 +169,239 @@ fn vat_category<'a>(
     }
 }
 
-fn check_exemption(exemption: &Exemption) -> Result<(), Error> {
-    if Exemption::CATEGORIES.contains(&exemption.category.as_str()) {
-        return Ok(());
+fn check_exemption(exemption: &Exemption, nature: Nature) -> Result<(), Error> {
+    if !Exemption::CATEGORIES.contains(&exemption.category.as_str()) {
+        return Err(Error::Input(format!(
+            "[FX-EXEMPTION-CATEGORY] La catégorie d'exonération « {} » (exemption.category) n'existe pas ; catégories acceptées : {}.",
+            exemption.category,
+            Exemption::CATEGORIES.join(", ")
+        )));
     }
-    Err(Error::Input(format!(
-        "[FX-EXEMPTION-CATEGORY] La catégorie d'exonération « {} » (exemption.category) n'existe pas ; catégories acceptées : {}.",
-        exemption.category,
-        Exemption::CATEGORIES.join(", ")
-    )))
+    // The invoice must say why no VAT is charged: the provision that exempts it, or the reverse
+    // charge (CGI, ann. II, art. 242 nonies A, 12° and 13°).
+    if is_blank(&exemption.reason) {
+        return Err(Error::Input(format!(
+            "[FX-EXEMPTION-REASON] L'exonération de catégorie {} n'a pas de mention (exemption.reason) : écrivez la disposition qui exonère, ou « Autoliquidation ».",
+            exemption.category
+        )));
+    }
+    // An intra-community supply and an export are deliveries of goods.
+    if ["K", "G"].contains(&exemption.category.as_str()) && nature == Nature::Services {
+        return Err(Error::Input(format!(
+            "[FX-EXEMPTION-NATURE] L'exonération de catégorie {} (livraison intracommunautaire ou exportation) porte sur des biens, alors que la facture est de prestations de services. Pour un service à une entreprise d'un autre pays de l'UE, utilisez Exemption::eu_reverse_charge() ; sinon corrigez .nature(..).",
+            exemption.category
+        )));
+    }
+    // The Factur-X code list accepts the French and European VATEX codes, not the national codes of
+    // other countries that EN 16931 lists. The franchise code is the package's own, under
+    // FACTURX_VAT_FRANCHISE.
+    match &exemption.code {
+        Some(code) if !code.starts_with("VATEX-FR-") && !code.starts_with("VATEX-EU-") => {
+            Err(Error::Input(format!(
+                "[FX-EXEMPTION-CODE] Le code d'exonération « {code} » (exemption.code) n'est pas un code VATEX français ou européen (VATEX-FR-…, VATEX-EU-…) : Factur-X le refuse. Choisissez le code VATEX qui correspond à l'exonération, ou retirez-le."
+            )))
+        }
+        Some(code) if code == FRANCHISE_CODE => Err(Error::Input(format!(
+            "[FX-EXEMPTION-CODE] Le code {code} est celui de la franchise en base : réglez FACTURX_VAT_FRANCHISE=true au lieu de le donner dans une exonération."
+        ))),
+        _ => Ok(()),
+    }
 }
 
-/// Amounts already paid are positive; that they stay within the total is checked once it is known.
+/// What only some documents carry: a credit note owes the customer, so nothing was paid on it and
+/// it falls due on no date; only a credit note corrects an earlier invoice (a corrective invoice,
+/// type 384, is not issued).
+fn check_kind(invoice: &Invoice) -> Result<(), Error> {
+    let refusal = if invoice.is_credit_note() && invoice.paid.is_some() {
+        Some("un avoir ne porte pas de montant déjà payé (paid) : son montant est dû au client")
+    } else if invoice.is_credit_note() && invoice.due_date.is_some() {
+        Some("un avoir n'a pas d'échéance (due_date)")
+    } else if !invoice.is_credit_note() && invoice.corrects.is_some() {
+        Some(
+            "seul un avoir cite la facture qu'il corrige (corrects) : pour corriger une facture, émettez un avoir avec Invoice::credit_note, puis une nouvelle facture",
+        )
+    } else {
+        None
+    };
+    match refusal {
+        Some(refusal) => Err(Error::Input(format!(
+            "[FX-KIND] Document {} ({}) : {refusal}.",
+            invoice.number,
+            invoice.kind.title()
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Coded notes have a code, one note per code, and none of the codes the package writes itself.
+fn check_coded_notes(invoice: &Invoice) -> Result<(), Error> {
+    let refusal = |subject: &str, why: &str| {
+        Err(Error::Input(format!(
+            "[FX-NOTE-SUBJECT] Note codée « {subject} » : {why}."
+        )))
+    };
+    for (index, note) in invoice.coded_notes.iter().enumerate() {
+        let subject = note.subject.as_str();
+        if subject.is_empty() {
+            return refusal(subject, "donnez son code UNTDID 4451 (PAI, ABU, TXD…)");
+        }
+        if ["AAB", "PMD", "PMT", "BAR"].contains(&subject) {
+            return refusal(
+                subject,
+                "ce code est écrit par le paquet lui-même (escompte AAB, pénalités PMD, indemnité PMT, traitement BAR) ; réglez l'escompte avec .early_payment_discount(..) et les pénalités avec FACTURX_LATE_PENALTIES",
+            );
+        }
+        if invoice.coded_notes[..index]
+            .iter()
+            .any(|earlier| earlier.subject == subject)
+        {
+            return refusal(
+                subject,
+                "un code ne figure qu'une fois (BR-FR-06) ; réunissez les textes en une note",
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A character XML 1.0 cannot carry, which the XML would drop while the PDF prints it.
+fn is_forbidden_in_xml(c: char) -> bool {
+    (c < '\u{20}' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{FFFE}' | '\u{FFFF}')
+}
+
+/// The texts printed and carried in the XML say the same thing in both.
+fn check_text(invoice: &Invoice) -> Result<(), Error> {
+    let customer = &invoice.customer;
+    let texts = [
+        customer.name.as_str(),
+        &customer.address.street,
+        &customer.address.city,
+    ]
+    .into_iter()
+    .chain(invoice.lines.iter().map(|l| l.description.as_str()))
+    .chain(invoice.notes.iter().map(String::as_str))
+    .chain(invoice.coded_notes.iter().map(|n| n.text.as_str()))
+    .chain(invoice.exemption.iter().map(|e| e.reason.as_str()));
+    for text in texts {
+        if text.chars().any(is_forbidden_in_xml) {
+            return Err(Error::Input(format!(
+                "[FX-TEXT] Le texte « {} » contient un caractère de contrôle que le XML ne peut pas porter : retirez-le.",
+                text.escape_debug()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// What a document must say before it can be mapped: its nature, an exemption that applies, text
+/// where text is printed, deposits on a final invoice only.
+fn check_input(settings: &Settings, invoice: &Invoice) -> Result<(), Error> {
+    if invoice.nature.is_none() {
+        return Err(Error::Input(format!(
+            "[FX-NATURE] Le document {} ne dit pas la nature des opérations (nature), mention obligatoire qui fixe aussi le cadre de facturation (BT-23). Ajoutez .nature(Nature::Goods) pour des livraisons de biens, Nature::Services pour des prestations de services, Nature::Mixed pour des biens et des services indépendants ; un bien accessoire à une prestation suit la prestation.",
+            invoice.number
+        )));
+    }
+    if !invoice.deposits.is_empty() && invoice.kind != Kind::Invoice {
+        return Err(Error::Input(format!(
+            "[FX-DEPOSIT-KIND] Le document {} ({}) reprend des acomptes : seule une facture définitive (Invoice::new) les reprend. Retirez deposits de ce document.",
+            invoice.number,
+            invoice.kind.title()
+        )));
+    }
+    check_kind(invoice)?;
+    if let Some(exemption) = &invoice.exemption {
+        let used = invoice
+            .lines
+            .iter()
+            .chain(&deposit_lines(invoice))
+            .any(|l| l.vat_rate.is_zero());
+        if settings.vat_franchise || !used {
+            return Err(Error::Input(format!(
+                "[FX-EXEMPTION-UNUSED] L'exonération « {} » ne s'applique à aucune ligne : elle ne vaut que pour les lignes à 0 %, et pas en franchise en base. Mettez vat_rate à 0 sur les lignes exonérées, ou retirez .exemption(..).",
+                exemption.reason
+            )));
+        }
+    }
+    check_coded_notes(invoice)?;
+    check_text(invoice)?;
+    if invoice
+        .exemption
+        .as_ref()
+        .is_some_and(|e| e.category == "K")
+        && invoice
+            .delivery
+            .as_ref()
+            .and_then(|d| d.address.as_ref())
+            .is_none()
+    {
+        return Err(Error::Input(
+            "[FX-EXEMPTION-DELIVERY] Une livraison intracommunautaire indique où les biens sont livrés, dans un autre pays de l'UE (BR-IC-12) : ajoutez .delivered_to(adresse) et .delivered_on(date).".to_owned(),
+        ));
+    }
+    if is_blank(&invoice.customer.name) {
+        return Err(Error::Input(
+            "[FX-BLANK] Le nom du client (customer.name) est vide.".to_owned(),
+        ));
+    }
+    // BT-49 is mandatory (BR-FR-12). A business in the e-invoicing flow has its directory address;
+    // anyone else is reached at their e-mail, the only address the invoice can name for them.
+    if !invoice.customer.is_in_e_invoicing_flow() && invoice.customer.email.is_none() {
+        return Err(Error::Input(format!(
+            "[FX-CUSTOMER-EMAIL] Le client « {} » n'est pas dans l'annuaire de la facturation électronique (particulier, entreprise à l'étranger, en Guyane ou à Mayotte) : donnez son adresse e-mail avec .email(..). La facture la porte comme adresse électronique du client (BT-49), obligatoire (BR-FR-12).",
+            invoice.customer.name
+        )));
+    }
+    if let Some(number) = invoice.lines.iter().position(|l| is_blank(&l.description)) {
+        return Err(Error::Input(format!(
+            "[FX-BLANK] La ligne {} n'a pas de description (description) : dites ce qui est vendu.",
+            number + 1
+        )));
+    }
+    Ok(())
+}
+
+/// Amounts already paid and deposits taken back are positive; that they stay within the total is
+/// checked once it is known.
 fn check_paid(invoice: &Invoice) -> Result<(), Error> {
     if let Some(paid) = invoice.paid.filter(|p| *p <= Decimal::ZERO) {
         return Err(Error::Input(format!(
             "[FX-PAID] Le montant déjà payé « {paid} » (paid) doit être supérieur à zéro. Retirez .paid(..) s'il n'y a rien à déduire."
         )));
     }
-    match invoice.deposits.iter().find(|d| d.amount <= Decimal::ZERO) {
+    match invoice
+        .deposits
+        .iter()
+        .find(|d| d.net_amount <= Decimal::ZERO)
+    {
         Some(deposit) => Err(Error::Input(format!(
-            "[FX-DEPOSIT-AMOUNT] L'acompte « {} » : le montant « {} » (deposits[].amount) doit être supérieur à zéro. Indiquez le montant TTC encaissé sur cet acompte.",
-            deposit.number, deposit.amount
+            "[FX-DEPOSIT-AMOUNT] L'acompte « {} » : le montant « {} » (deposits[].net_amount) doit être supérieur à zéro. Indiquez le montant HT de cette facture d'acompte au taux de TVA donné.",
+            deposit.number, deposit.net_amount
         ))),
         None => Ok(()),
     }
+}
+
+/// The deposit invoices taken back, as lines of quantity −1 at their rate (XP Z12-014, annex A,
+/// cases 20 and 21): the VAT of the final invoice is then the VAT still owed, which is what the
+/// administration pre-fills the seller's VAT return with.
+pub(crate) fn deposit_lines(invoice: &Invoice) -> Vec<Line> {
+    invoice
+        .deposits
+        .iter()
+        .map(|deposit| {
+            Line::new(
+                format!(
+                    "Reprise de l'acompte {} du {}",
+                    deposit.number,
+                    french_date(deposit.date)
+                ),
+                Decimal::NEGATIVE_ONE,
+                deposit.net_amount,
+                deposit.vat_rate,
+            )
+        })
+        .collect()
 }
 
 /// `line` is the number of the line a line discount sits on; a document discount has none.
@@ -300,6 +533,10 @@ fn document_discounts(
             let off = discount
                 .on(*left)
                 .ok_or_else(|| discount_error(discount, None))?;
+            // Nothing taken off this rate, such as a percentage of a base already used up.
+            if off.is_zero() {
+                continue;
+            }
             let fields = discount_fields(discount, *left, off, "")?;
             allowances.push(DocumentAllowanceCharge {
                 amount: fields.amount,
@@ -315,6 +552,78 @@ fn document_discounts(
     Ok(allowances)
 }
 
+/// The deposits taken back, numbered after the lines sold. Each states its amount as gross and net
+/// price (BT-148, BT-146), as XP Z12-014 describes it.
+fn taken_back(settings: &Settings, invoice: &Invoice) -> Result<Vec<InvoiceLine>, Error> {
+    deposit_lines(invoice)
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let mut built = invoice_line(invoice.lines.len() + index + 1, line, settings, invoice)?;
+            built.price.gross_price = Some(UnitPriceAmount::new(line.unit_price));
+            Ok(built)
+        })
+        .collect()
+}
+
+/// The mentions, then the free notes, then the coded notes (BT-21, BT-22).
+fn notes(mentions: &[Mention], invoice: &Invoice) -> Vec<InvoiceNote> {
+    let mentions = mentions.iter().map(|mention| {
+        let note = InvoiceNote::new(mention.text.as_str());
+        match mention.subject {
+            Some(subject) => note.with_subject(subject),
+            None => note,
+        }
+    });
+    let free = invoice
+        .notes
+        .iter()
+        .map(|text| InvoiceNote::new(text.as_str()));
+    let coded = invoice
+        .coded_notes
+        .iter()
+        .map(|note| InvoiceNote::new(note.text.as_str()).with_subject(note.subject.as_str()));
+    mentions.chain(free).chain(coded).collect()
+}
+
+/// The due date of a document still to be paid: the one given, which cannot precede the invoice,
+/// or `FACTURX_PAYMENT_DAYS` after it; for a French business, within the legal term.
+fn due_date(settings: &Settings, invoice: &Invoice) -> Result<Date, Error> {
+    let due = match invoice.due_date {
+        Some(due) if due < invoice.issue_date => {
+            return Err(Error::Input(format!(
+                "[FX-DUE-DATE-ORDER] La date d'échéance (due_date) {} précède la date de la facture (issue_date) {}. Corrigez l'une des deux, ou retirez .due(..) pour appliquer FACTURX_PAYMENT_DAYS ({} jours).",
+                french_date(due),
+                french_date(invoice.issue_date),
+                settings.payment_days
+            )));
+        }
+        Some(due) => due,
+        None => invoice
+            .issue_date
+            .checked_add_days(i32::from(settings.payment_days))
+            .ok_or_else(|| {
+                Error::Input(format!(
+                    "[FX-DUE-DATE-RANGE] La date d'échéance sort des dates représentables : issue_date plus FACTURX_PAYMENT_DAYS ({}). Vérifiez ces deux valeurs.",
+                    settings.payment_days
+                ))
+            })?,
+    };
+    if invoice.customer.is_french_business()
+        && !invoice.derogatory_payment_term
+        && let Some(limit) = latest_due_date(invoice.issue_date)
+        && due > limit
+    {
+        return Err(Error::Input(format!(
+            "[FX-DUE-DATE-LIMIT] Facture {} : l'échéance du {} dépasse le délai de paiement légal entre entreprises, 60 jours après la facture ou 45 jours fin de mois (Code de commerce, art. L441-10), soit le {} au plus tard. Raccourcissez .due(..) ou FACTURX_PAYMENT_DAYS ; si un délai dérogatoire s'applique à votre secteur (art. L441-11) et figure au contrat, ajoutez .derogatory_payment_term().",
+            invoice.number,
+            french_date(due),
+            french_date(limit)
+        )));
+    }
+    Ok(due)
+}
+
 /// Builds the EN 16931 invoice: lines, VAT breakdown and totals reconciled, mentions as notes.
 pub(crate) fn build(
     seller: &Seller,
@@ -327,6 +636,7 @@ pub(crate) fn build(
             "[FX-NO-LINES] La facture n'a aucune ligne (lines). Ajoutez au moins une ligne : .line(Line::new(description, quantité, prix unitaire HT, taux de TVA)).".to_owned(),
         ));
     }
+    check_input(settings, invoice)?;
 
     let mut builder = en16931::Invoice::builder(
         &profiles::EN16931,
@@ -343,17 +653,20 @@ pub(crate) fn build(
 
     let mut reconciler = Reconciler::new();
     if settings.vat_franchise {
-        reconciler = reconciler.exemption("E", Some(mentions::FRANCHISE), Some(FRANCHISE_CODE));
+        reconciler = reconciler.exemption(
+            "E",
+            Some(mentions::franchise(settings, invoice.issue_date)),
+            Some(FRANCHISE_CODE),
+        );
     } else if let Some(exemption) = mentions::exemption(invoice) {
-        check_exemption(exemption)?;
+        check_exemption(exemption, invoice.operations())?;
         reconciler = reconciler.exemption(
             exemption.category.as_str(),
-            Some(exemption.reason.as_str()).filter(|reason| !is_blank(reason)),
+            Some(exemption.reason_on(invoice.issue_date)).filter(|reason| !is_blank(reason)),
             exemption.code.as_deref(),
         );
     }
-    let total_paid = invoice.total_paid();
-    if let Some(paid) = total_paid {
+    if let Some(paid) = invoice.paid {
         reconciler = reconciler.paid(amount(paid, format_args!("montant déjà payé"))?);
     }
 
@@ -363,22 +676,15 @@ pub(crate) fn build(
         .enumerate()
         .map(|(index, line)| invoice_line(index + 1, line, settings, invoice))
         .collect::<Result<Vec<_>, _>>()?;
+    // Discounts apply to what is sold, not to the deposits taken back.
     for discount in document_discounts(&lines, invoice)? {
         builder = builder.allowance(discount);
     }
-    for line in lines {
+    for line in lines.into_iter().chain(taken_back(settings, invoice)?) {
         builder = builder.line(line);
     }
-
-    for mention in mentions {
-        let note = InvoiceNote::new(mention.text.as_str());
-        builder = builder.note(match mention.subject {
-            Some(subject) => note.with_subject(subject),
-            None => note,
-        });
-    }
-    for text in &invoice.notes {
-        builder = builder.note(InvoiceNote::new(text.as_str()));
+    for note in notes(mentions, invoice) {
+        builder = builder.note(note);
     }
 
     let mut out = builder
@@ -388,14 +694,32 @@ pub(crate) fn build(
                 "[FX-TOTALS] Les montants ne se calculent pas : {e}. Vérifiez quantity, unit_price, vat_rate, les remises et paid."
             ))
         })?;
-    let gross = out.totals.gross_total.into_decimal();
-    if let Some(paid) = total_paid.filter(|paid| *paid > gross) {
+    if let Some(row) = out
+        .vat_breakdown
+        .iter()
+        .find(|row| row.taxable_amount.into_decimal().is_sign_negative())
+    {
         return Err(Error::Input(format!(
-            "[FX-PAID-EXCEEDS] Facture {} : les montants déjà payés ({paid}) dépassent le total TTC ({gross}). Vérifiez paid et deposits[].amount, qui sont des montants TTC.",
+            "[FX-DEPOSIT-EXCEEDS] Facture {} : au taux de TVA de {} %, la base HT est négative ({}) : les acomptes repris ou les lignes négatives dépassent ce qui est facturé à ce taux. Vérifiez deposits[].net_amount et deposits[].vat_rate, le montant HT de chaque facture d'acompte taux par taux, et les quantités négatives.",
+            invoice.number,
+            french_number(row.rate.map_or(Decimal::ZERO, Percentage::into_decimal), 0),
+            row.taxable_amount
+        )));
+    }
+    let gross = out.totals.gross_total.into_decimal();
+    if let Some(paid) = invoice.paid.filter(|paid| *paid > gross) {
+        return Err(Error::Input(format!(
+            "[FX-PAID-EXCEEDS] Facture {} : le montant déjà payé ({paid}) dépasse le total TTC ({gross}). Vérifiez paid, qui est un montant TTC.",
             invoice.number
         )));
     }
     out.business_process = Some(business_process(invoice, &out));
+    // BT-8: without it, VAT on services is due when they are paid, and the seller owes the
+    // platforms a « Encaissée » status (XP Z12-014, annex A, case 2). A seller who opted for VAT
+    // on debits says so with code 3 (5 in CII): VAT due when the invoice is issued.
+    if mentions::vat_on_debits(settings, invoice) {
+        out.vat_point_date_code = Some(Code::new("3"));
+    }
     complete(&mut out, seller, settings, invoice)?;
     Ok(out)
 }
@@ -414,17 +738,53 @@ fn business_process(invoice: &Invoice, out: &en16931::Invoice) -> String {
     } else {
         1
     };
-    format!("{}{series}", invoice.nature.framework_letter())
+    format!("{}{series}", invoice.operations().framework_letter())
 }
 
-/// The date of the sale or of the service (BT-72).
-pub(crate) fn delivery_date(invoice: &Invoice) -> Date {
-    invoice
-        .delivery
-        .as_ref()
-        .and_then(|d| d.date)
-        .or_else(|| invoice.corrects.as_ref().and_then(|c| c.date))
-        .unwrap_or(invoice.issue_date)
+/// Nothing is left to pay because a payment covered what remained. A document whose total is zero,
+/// or that its deposits cover, was not paid on any date; a credit note is owed to the customer.
+pub(crate) fn is_paid_in_full(invoice: &Invoice, out: &en16931::Invoice) -> bool {
+    !invoice.is_credit_note() && out.totals.due.is_zero() && invoice.paid.is_some()
+}
+
+/// The date of the sale or of the service (BT-72): the one given, else on a credit note the date of
+/// the invoice it corrects, else the document's own date. A deposit invoice states instead the date
+/// the deposit was paid (CGI, ann. II, art. 242 nonies A, 10°): the one given, or the payment date
+/// of a deposit invoice paid in full, and none while it is unpaid.
+pub(crate) fn delivery_date(invoice: &Invoice) -> Option<Date> {
+    let given = invoice.delivery.as_ref().and_then(|d| d.date);
+    if invoice.kind == Kind::Deposit {
+        return given.or_else(|| invoice.paid.and(invoice.due_date));
+    }
+    Some(
+        given
+            .or_else(|| invoice.corrects.as_ref().and_then(|c| c.date))
+            .unwrap_or(invoice.issue_date),
+    )
+}
+
+/// The last day of the month of `date`.
+fn end_of_month(date: Date) -> Option<Date> {
+    let (year, month) = match date.month() {
+        12 => (date.year().checked_add(1)?, 1),
+        month => (date.year(), month + 1),
+    };
+    Date::new(year, month, 1).ok()?.checked_add_days(-1)
+}
+
+/// The latest due date the law allows between businesses (Code de commerce, art. L441-10, I): 60
+/// days after the invoice, or 45 days end of month when agreed, which is reckoned two ways: 45
+/// days then the end of that month, or the end of the invoice's month then 45 days. The latest of
+/// the three. `None` when the date cannot be computed.
+fn latest_due_date(issue_date: Date) -> Option<Date> {
+    let later = |a: Date, b: Date| if a > b { a } else { b };
+    let sixty_days = issue_date.checked_add_days(60)?;
+    let then_end_of_month = end_of_month(issue_date.checked_add_days(45)?)?;
+    let end_of_month_then = end_of_month(issue_date)?.checked_add_days(45)?;
+    Some(later(
+        sixty_days,
+        later(then_end_of_month, end_of_month_then),
+    ))
 }
 
 /// Everything the totals do not depend on: parties, due date, payment, delivery, references.
@@ -438,35 +798,43 @@ fn complete(
     out.buyer = buyer_party(&invoice.customer)?;
 
     // A credit note is owed to the customer: no due date, no account to pay into. An invoice paid
-    // in full has no account either, and its due date is the date it was paid (BR-FR-CO-09): the
-    // one given with `.due(..)`, which may precede the invoice (BR-FR-CO-07), or else its own date.
-    let paid_in_full = !invoice.is_credit_note() && out.totals.due.is_zero();
+    // in full has no account either. It was paid on the date given with `.due(..)`, which must be
+    // given, as the invoice states it, and cannot follow the invoice (XP Z12-014, annex A, case
+    // 2). That date is its due date in the B2/S2/M2 framework (BR-FR-CO-09) and on a deposit
+    // invoice; any other document may not fall due before its date (BR-FR-CO-07), so it falls due
+    // on its date.
+    let paid_in_full = is_paid_in_full(invoice, out);
     if paid_in_full {
-        let paid_on = invoice.due_date.unwrap_or(invoice.issue_date);
-        out.due_date = Some(paid_on);
+        let Some(paid_on) = invoice
+            .due_date
+            .filter(|paid_on| *paid_on <= invoice.issue_date)
+        else {
+            return Err(Error::Input(format!(
+                "[FX-PAID-DATE] La facture {} est acquittée : donnez la date à laquelle elle a été payée avec .due(date) (due_date), au plus tard sa date du {}.",
+                invoice.number,
+                french_date(invoice.issue_date)
+            )));
+        };
+        let paid_framework = out
+            .business_process
+            .as_deref()
+            .is_some_and(|code| code.ends_with('2'));
+        out.due_date = Some(if paid_framework || invoice.kind == Kind::Deposit {
+            paid_on
+        } else {
+            invoice.issue_date
+        });
         out.payment_terms = Some(format!("Facture acquittée le {}", french_date(paid_on)));
     }
-    if !invoice.is_credit_note() && !paid_in_full {
-        let due = match invoice.due_date {
-            Some(due) if due < invoice.issue_date => {
-                return Err(Error::Input(format!(
-                    "[FX-DUE-DATE-ORDER] La date d'échéance (due_date) {} précède la date de la facture (issue_date) {}. Corrigez l'une des deux, ou retirez .due(..) pour appliquer FACTURX_PAYMENT_DAYS ({} jours).",
-                    french_date(due),
-                    french_date(invoice.issue_date),
-                    settings.payment_days
-                )));
-            }
-            Some(due) => due,
-            None => invoice
-                .issue_date
-                .checked_add_days(i32::from(settings.payment_days))
-                .ok_or_else(|| {
-                    Error::Input(format!(
-                        "[FX-DUE-DATE-RANGE] La date d'échéance sort des dates représentables : issue_date plus FACTURX_PAYMENT_DAYS ({}). Vérifiez ces deux valeurs.",
-                        settings.payment_days
-                    ))
-                })?,
-        };
+    // Nothing to pay without a payment: a total of zero, or deposits that cover everything. It
+    // falls due on its date, and has no account to pay into.
+    let nothing_due = !invoice.is_credit_note() && !paid_in_full && out.totals.due.is_zero();
+    if nothing_due {
+        out.due_date = Some(invoice.issue_date);
+        out.payment_terms = Some("Aucun montant à régler".to_owned());
+    }
+    if !invoice.is_credit_note() && !paid_in_full && !nothing_due {
+        let due = due_date(settings, invoice)?;
         out.due_date = Some(due);
         out.payment_terms = Some(format!("Paiement au plus tard le {}", french_date(due)));
 
@@ -483,23 +851,37 @@ fn complete(
         }
     }
 
-    // BT-72, the date of the sale or of the service, is a mandatory mention in France. Without one,
-    // a credit note takes the date of the invoice it corrects and any other document its own date.
-    let delivery = invoice.delivery.as_ref();
+    // BT-72, the date of the sale or of the service, is a mandatory mention in France; see
+    // `delivery_date` for the documents that state another date or none.
+    let delivered_to = invoice
+        .delivery
+        .as_ref()
+        .and_then(|d| d.address.as_ref())
+        .map(|a| address(a, "de livraison"))
+        .transpose()?;
+    // CII always writes the delivery block, and an empty one draws a warning (PEPPOL-EN16931-R008):
+    // an unpaid deposit invoice, which prints no date, carries its own date there.
     out.delivery = Some(Delivery {
-        address: delivery
-            .and_then(|d| d.address.as_ref())
-            .map(|a| address(a, "de livraison"))
-            .transpose()?,
-        date: Some(delivery_date(invoice)),
+        address: delivered_to,
+        date: Some(delivery_date(invoice).unwrap_or(invoice.issue_date)),
         ..Delivery::default()
     });
 
     // BG-3: the invoice a credit note corrects, and the deposit invoices a final invoice deducts.
+    // A deposit invoice taken back at several rates is named once.
     let corrected = invoice.corrects.iter().map(|c| (c.number.as_str(), c.date));
-    let deposits = invoice.deposits.iter().map(|d| (d.number.as_str(), d.date));
-    out.preceding_invoices = corrected
-        .chain(deposits)
+    let deposits = invoice
+        .deposits
+        .iter()
+        .map(|d| (d.number.as_str(), Some(d.date)));
+    let mut preceding: Vec<(&str, Option<Date>)> = Vec::new();
+    for reference in corrected.chain(deposits) {
+        if !preceding.contains(&reference) {
+            preceding.push(reference);
+        }
+    }
+    out.preceding_invoices = preceding
+        .into_iter()
         .map(|(number, date)| PrecedingInvoice {
             reference: DocumentReference::new(number),
             issue_date: date,

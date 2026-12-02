@@ -7,15 +7,20 @@
 
 mod support;
 
-use facturx_laravel_rust::{FacturX, Invoice, Line};
+use facturx_laravel_rust::{FacturX, Invoice, Line, Nature};
 use laravel::testing::prelude::*;
 use rust_decimal::dec;
 
 fn main() -> laravel::Result<()> {
     let facturx = support::facturx();
-    let invoice = Invoice::new("F-2026-00042", support::today(), support::globex()).line(
-        Line::new("Accompagnement, décembre", dec!(1), dec!(1500), dec!(20)),
-    );
+    let invoice = Invoice::new("F-2026-00042", support::today(), support::globex())
+        .nature(Nature::Services)
+        .line(Line::new(
+            "Accompagnement, décembre",
+            dec!(1),
+            dec!(1500),
+            dec!(20),
+        ));
 
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/examples");
     std::fs::create_dir_all(&dir)?;

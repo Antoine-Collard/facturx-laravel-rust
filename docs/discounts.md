@@ -24,6 +24,12 @@ Rules:
 - A fixed `Discount::amount` on the whole invoice needs a single VAT rate; with several rates it is
   refused (`FX-DISCOUNT-MULTI-RATE`): use `Discount::percent`, or apply it to a line.
 - Every discount is printed with its reason and carried in the XML as an allowance (UNTDID 5189
-  code `95`).
+  code `95`); a blank reason prints `Remise`.
+- A discount lowers the price and the VAT base now. An early-payment discount (*escompte*) is not a
+  discount: it is only granted if the customer pays early, so the invoice states its conditions
+  instead, with `.early_payment_discount(text)` or `FACTURX_EARLY_PAYMENT_DISCOUNT` (note AAB). If
+  the text adds that "la taxe déductible est limitée au prix effectivement payé", no credit note is
+  needed when the customer takes it (XP Z12-014, annex A, case 22a).
+- Discounts on the whole invoice do not apply to deposits taken back (`credit-notes-and-deposits.md`).
 
 Runnable: `examples/discounts.rs`.

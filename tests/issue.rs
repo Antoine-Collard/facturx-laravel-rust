@@ -49,10 +49,9 @@ fn intra_community_supply() -> Invoice {
     Invoice::new(
         "F-2026-0047",
         date("2026-12-02"),
-        Customer {
-            vat_number: Some("DE123456789".to_owned()),
-            ..Customer::person("Muster GmbH", berlin())
-        },
+        Customer::foreign_business("Muster GmbH", berlin())
+            .vat_number("DE123456789")
+            .email("rechnung@muster.example"),
     )
     .line(Line::new(
         "Livre blanc imprimé",
@@ -123,12 +122,9 @@ fn a_french_finding_carries_its_code_and_an_a_faire_line() {
         "123456789",
         Address::new("1 rue de la Paix", "75002", "Paris"),
     );
-    let invoice = Invoice::new("F-2026-0060", date("2026-12-02"), buyer).line(Line::new(
-        "Conseil",
-        dec!(1),
-        dec!(100),
-        dec!(20),
-    ));
+    let invoice = Invoice::new("F-2026-0060", date("2026-12-02"), buyer)
+        .nature(Nature::Services)
+        .line(Line::new("Conseil", dec!(1), dec!(100), dec!(20)));
 
     let error = facturx().prepare(&invoice).unwrap_err();
     let message = error.to_string();
@@ -218,16 +214,16 @@ fn a_business_customer_without_a_siren_is_refused() {
 
 #[test]
 fn a_private_customer_needs_no_siren_and_owes_no_recovery_indemnity() {
-    let invoice = Invoice::new("F-2026-0043", date("2026-12-02"), person()).line(Line::new(
-        "Atelier découverte",
-        dec!(1),
-        dec!(80),
-        dec!(20),
-    ));
+    let invoice = Invoice::new("F-2026-0043", date("2026-12-02"), person())
+        .nature(Nature::Services)
+        .line(Line::new("Atelier découverte", dec!(1), dec!(80), dec!(20)));
 
     let xml = facturx().xml(&invoice).unwrap();
 
     assert!(!xml.contains("40 €"));
+    // BR-FR-05 still wants a PMT note: it says the indemnity does not apply.
+    assert!(xml.contains("<ram:SubjectCode>PMT</ram:SubjectCode>"));
+    assert!(xml.contains("sans objet"));
 }
 
 #[test]
@@ -422,18 +418,25 @@ fn a_credit_note_names_the_invoice_it_corrects() {
 }
 
 #[test]
-fn an_exemption_is_mentioned_only_when_a_line_is_at_zero() {
-    let prepared = facturx()
-        .prepare(&invoice().exemption(Exemption::reverse_charge()))
-        .unwrap();
+fn an_exemption_no_line_uses_is_refused_rather_than_ignored() {
+    // Every line taxed: the reverse charge the caller asked for would not happen.
+    let unused = invoice().exemption(Exemption::reverse_charge());
 
-    assert!(
-        !prepared
-            .view()
-            .mentions
-            .contains(&"Autoliquidation".to_owned())
+    let message = input_error(&unused);
+
+    assert!(message.starts_with("[FX-EXEMPTION-UNUSED]"), "{message}");
+}
+
+#[test]
+fn an_exemption_code_factur_x_does_not_list_is_refused() {
+    let spanish = zero_rated(
+        "F-2026-0072",
+        Exemption::new("E", "Exonéré").code("VATEX-ES-IVA20"),
     );
-    assert!(!prepared.xml().contains("Autoliquidation"));
+
+    let message = input_error(&spanish);
+
+    assert!(message.starts_with("[FX-EXEMPTION-CODE]"), "{message}");
 }
 
 #[test]
@@ -454,14 +457,24 @@ fn the_totals_of_a_prepared_invoice_read_as_decimals() {
 
 #[test]
 fn a_foreign_business_customer_needs_no_siren_and_one_exemption_covers_the_invoice() {
-    let customer = Customer::foreign_business("Muster GmbH", berlin()).vat_number("DE123456789");
+    let customer = Customer::foreign_business("Muster GmbH", berlin())
+        .vat_number("DE123456789")
+        .email("rechnung@muster.example");
     let invoice = Invoice::new("F-2026-00048", date("2026-12-02"), customer)
+        .nature(Nature::Services)
         .line(Line::new("Conseil", dec!(2), dec!(450), dec!(0)))
-        .exemption(Exemption::reverse_charge());
+        .exemption(Exemption::eu_reverse_charge());
 
     let prepared = facturx().prepare(&invoice).unwrap();
 
-    assert_eq!(prepared.invoice().vat_breakdown[0].category.as_str(), "AE");
+    let row = &prepared.invoice().vat_breakdown[0];
+    assert_eq!(row.category.as_str(), "AE");
+    assert_eq!(
+        row.exemption_reason_code
+            .as_ref()
+            .map(facturx_laravel_rust::en16931::invoice::Code::as_str),
+        Some("VATEX-EU-AE")
+    );
 }
 
 #[test]
@@ -525,12 +538,9 @@ fn an_amount_too_large_to_compute_is_an_error_not_a_panic() {
 
 #[test]
 fn blank_fields_from_a_form_do_not_count_as_values() {
-    let mut blank = Invoice::new("F-2026-0050", date("2026-12-02"), person()).line(Line::new(
-        "Atelier découverte",
-        dec!(1),
-        dec!(80),
-        dec!(20),
-    ));
+    let mut blank = Invoice::new("F-2026-0050", date("2026-12-02"), person())
+        .nature(Nature::Services)
+        .line(Line::new("Atelier découverte", dec!(1), dec!(80), dec!(20)));
     blank.customer.siren = Some(String::new());
     blank.customer.vat_number = Some(" ".to_owned());
 
@@ -591,7 +601,7 @@ fn an_issued_xml_reads_back_as_an_acceptable_invoice() {
 #[test]
 fn every_kind_of_invoice_reads_back_acceptable() {
     let paid = invoice().paid(dec!(500));
-    let paid_in_full = invoice().paid(dec!(1751.88));
+    let paid_in_full = invoice().paid(dec!(1751.88)).due(date("2026-12-02"));
     let cases: [(&str, FacturX, Invoice); 8] = [
         ("base", facturx(), invoice()),
         ("franchise", franchise(), untaxed()),
@@ -614,7 +624,9 @@ fn every_kind_of_invoice_reads_back_acceptable() {
 
 #[test]
 fn an_invoice_paid_in_full_asks_for_nothing() {
-    let prepared = facturx().prepare(&invoice().paid(dec!(1751.88))).unwrap();
+    let prepared = facturx()
+        .prepare(&invoice().paid(dec!(1751.88)).due(date("2026-12-02")))
+        .unwrap();
     let model = prepared.invoice();
 
     assert!(model.totals.due.is_zero());
@@ -626,7 +638,7 @@ fn an_invoice_paid_in_full_asks_for_nothing() {
         "BT-23 is B2, S2 or M2: {:?}",
         model.business_process
     );
-    // BR-FR-CO-09: the due date is the date of payment, the invoice's own date by default.
+    // BR-FR-CO-09: the due date is the date of payment, which must be given.
     assert_eq!(model.due_date, Some(date("2026-12-02")));
     assert!(model.payment.is_none(), "no account to pay into");
     assert_eq!(
@@ -686,10 +698,25 @@ fn quantities_and_prices_keep_the_decimals_of_the_french_flow() {
 #[test]
 fn an_invoice_dated_outside_2000_to_2099_is_refused() {
     let invoice = Invoice::new("F-2100-00001", date("2100-01-04"), common::customer())
+        .nature(Nature::Services)
         .line(Line::new("Conseil", dec!(1), dec!(100), dec!(20)));
 
     let error = facturx().prepare(&invoice).unwrap_err();
-    assert_eq!(codes(&error), ["FR-DATE"]);
+    assert_eq!(codes(&error), ["FR-DATE", "FR-DATE", "FR-DATE"], "{error}");
+}
+
+#[test]
+fn a_due_date_or_a_delivery_date_outside_2000_to_2099_is_refused() {
+    // Issued on 2099-12-15, it falls due 30 days later, in 2100.
+    let late = Invoice::new("F-2099-0070", date("2099-12-15"), common::customer())
+        .nature(Nature::Services)
+        .line(Line::new("Conseil", dec!(1), dec!(100), dec!(20)));
+    let early = single_line("F-2026-0071", dec!(100)).delivered_on(date("1999-12-31"));
+
+    for invoice in [late, early] {
+        let error = facturx().prepare(&invoice).unwrap_err();
+        assert_eq!(codes(&error), ["FR-DATE"], "{error}");
+    }
 }
 
 #[test]
@@ -711,6 +738,35 @@ fn a_business_in_an_overseas_department_is_in_the_french_b2b_flow() {
         xml.contains(r#"schemeID="0225">222222226<"#),
         "directory address from the SIREN"
     );
+}
+
+#[test]
+fn a_business_in_french_guiana_or_mayotte_is_e_reported_not_e_invoiced() {
+    // VAT does not apply there (CGI, art. 294-1): the sale is e-reported, outside the B2B flow.
+    for (country, post_code, city) in [("GF", "97300", "Cayenne"), ("YT", "97600", "Mamoudzou")] {
+        let mut customer = common::customer().email("compta@globex.example");
+        customer.vat_number = None;
+        customer.address =
+            Address::new("1 place des Palmistes", post_code, city).in_country(country);
+        let invoice = Invoice {
+            customer,
+            ..draft("F-2026-00043").line(Line::new("Matériel", dec!(1), dec!(100), dec!(0)))
+        }
+        .nature(Nature::Goods)
+        .exemption(Exemption::export());
+
+        let prepared = facturx().prepare(&invoice).unwrap();
+        let xml = prepared.xml();
+        assert!(xml.contains(">B2BINT<"), "{country}: treatment B2BINT");
+        assert!(
+            !xml.contains(r#"schemeID="0225">222222226<"#),
+            "{country}: no directory address"
+        );
+        assert!(
+            xml.contains(r#"schemeID="0002">222222226<"#),
+            "{country}: the SIREN is still stated"
+        );
+    }
 }
 
 #[test]
@@ -845,16 +901,72 @@ fn a_deposit_invoice_then_a_final_invoice_that_deducts_it() {
     assert_eq!(issued.view().title, "Facture d'acompte");
     assert_reads_back_valid(&issued);
 
-    let last = invoice().deducts_deposit("FA-2026-00001", Some(date("2026-11-15")), dec!(600));
+    let last = invoice().deducts_deposit("FA-2026-00001", date("2026-11-15"), dec!(500), dec!(20));
     let prepared = facturx().prepare(&last).unwrap();
+    let model = prepared.invoice();
 
-    assert_eq!(prepared.invoice().totals.due.to_string(), "1151.88");
-    assert_eq!(prepared.invoice().preceding_invoices.len(), 1);
+    // The deposit is a line of −500 at 20 %: the 20 % base is 1 350 − 500 = 850, and the VAT is
+    // what is still owed, 170 + 6.88 on the 125 at 5.5 %. Nothing is deducted after the total.
+    let taken_back = model.lines.last().unwrap();
+    assert_eq!(taken_back.quantity.to_string(), "-1");
+    assert_eq!(taken_back.net_amount.to_string(), "-500.00");
+    assert_eq!(base_at(model, dec!(20)), "850.00");
+    assert_eq!(model.totals.vat_total.unwrap().to_string(), "176.88");
+    assert_eq!(model.totals.paid, None);
+    assert_eq!(model.totals.due.to_string(), "1151.88");
+    assert_eq!(model.business_process.as_deref(), Some("S4"));
+    assert_eq!(model.preceding_invoices.len(), 1);
     assert_eq!(
-        prepared.view().totals.deductions[0].label,
-        "Acompte FA-2026-00001 du 15/11/2026"
+        prepared.view().lines.last().unwrap().description,
+        "Reprise de l'acompte FA-2026-00001 du 15/11/2026"
     );
+    assert!(prepared.view().totals.deductions.is_empty());
     assert_reads_back_valid(&prepared);
+}
+
+#[test]
+fn a_deposit_at_two_rates_comes_back_line_by_line_and_is_named_once() {
+    let last = invoice()
+        .deducts_deposit("FA-2026-00001", date("2026-11-15"), dec!(400), dec!(20))
+        .deducts_deposit("FA-2026-00001", date("2026-11-15"), dec!(50), dec!(5.5));
+
+    let prepared = facturx().prepare(&last).unwrap();
+    let model = prepared.invoice();
+
+    assert_eq!(model.lines.len(), 4);
+    assert_eq!(base_at(model, dec!(20)), "950.00");
+    assert_eq!(base_at(model, dec!(5.5)), "75.00");
+    assert_eq!(model.preceding_invoices.len(), 1);
+    assert_reads_back_valid(&prepared);
+}
+
+/// The taxable amount of the VAT breakdown row at `rate`.
+fn base_at(model: &facturx_laravel_rust::en16931::Invoice, rate: rust_decimal::Decimal) -> String {
+    model
+        .vat_breakdown
+        .iter()
+        .find(|row| {
+            row.rate
+                .map(facturx_laravel_rust::en16931::Percentage::into_decimal)
+                == Some(rate)
+        })
+        .unwrap()
+        .taxable_amount
+        .to_string()
+}
+
+#[test]
+fn a_document_discount_does_not_apply_to_the_deposit_taken_back() {
+    let last = single_line("F-2026-0067", dec!(1000))
+        .discount(Discount::percent(dec!(10)))
+        .deducts_deposit("FA-2026-00001", date("2026-11-15"), dec!(300), dec!(20));
+
+    let prepared = facturx().prepare(&last).unwrap();
+    let model = prepared.invoice();
+
+    // 10 % of the 1 000 sold, then the 300 of the deposit: 600 before VAT.
+    assert_eq!(model.allowances[0].amount.to_string(), "100.00");
+    assert_eq!(model.totals.taxable_total.to_string(), "600.00");
 }
 
 #[test]
@@ -863,6 +975,7 @@ fn discounts_read_from_json() {
         r#"{
             "number": "F-2026-0054",
             "issue_date": "2026-12-02",
+            "nature": "services",
             "customer": {
                 "name": "Globex SAS", "business": true, "siren": "222222226",
                 "address": { "street": "5 avenue des Tilleuls", "post_code": "75011", "city": "Paris" }
@@ -940,22 +1053,46 @@ fn a_negative_amount_paid_is_refused() {
 
 #[test]
 fn a_deposit_of_zero_or_less_is_refused() {
-    let invoice =
-        single_line("F-2026-0064", dec!(100)).deducts_deposit("FA-2026-00001", None, dec!(-5));
+    let invoice = single_line("F-2026-0064", dec!(100)).deducts_deposit(
+        "FA-2026-00001",
+        date("2026-11-15"),
+        dec!(-5),
+        dec!(20),
+    );
 
     let message = input_error(&invoice);
 
+    assert!(message.starts_with("[FX-DEPOSIT-AMOUNT]"), "{message}");
     assert!(message.contains("acompte « FA-2026-00001 »"), "{message}");
 }
 
 #[test]
+fn deposits_cannot_exceed_what_is_invoiced_at_their_rate() {
+    let too_much = single_line("F-2026-0065", dec!(1000)).deducts_deposit(
+        "FA-2026-00001",
+        date("2026-11-15"),
+        dec!(5000),
+        dec!(20),
+    );
+    let other_rate = single_line("F-2026-0068", dec!(1000)).deducts_deposit(
+        "FA-2026-00001",
+        date("2026-11-15"),
+        dec!(100),
+        dec!(10),
+    );
+
+    for (invoice, rate) in [(too_much, "20 %"), (other_rate, "10 %")] {
+        let message = input_error(&invoice);
+        assert!(message.starts_with("[FX-DEPOSIT-EXCEEDS]"), "{message}");
+        assert!(message.contains(rate), "{message}");
+    }
+}
+
+#[test]
 fn what_was_paid_cannot_exceed_the_total() {
-    let invoice =
-        single_line("F-2026-0065", dec!(1000)).deducts_deposit("FA-2026-00001", None, dec!(5000));
+    let message = input_error(&single_line("F-2026-0069", dec!(1000)).paid(dec!(5000)));
 
-    let message = input_error(&invoice);
-
-    assert!(message.contains("F-2026-0065"), "{message}");
+    assert!(message.starts_with("[FX-PAID-EXCEEDS]"), "{message}");
     assert!(message.contains("5000"), "{message}");
     assert!(message.contains("1200.00"), "{message}");
 }
@@ -1002,11 +1139,7 @@ fn an_exemption_category_is_checked_and_read_in_any_case() {
 fn a_line_outside_the_scope_of_vat_states_no_rate() {
     let mut out_of_scope = zero_rated(
         "F-2026-0070",
-        Exemption::new(
-            "O",
-            "TVA non applicable, art. 293 B du code général des impôts",
-        )
-        .code("VATEX-FR-FRANCHISE"),
+        Exemption::new("O", "Opération hors du champ de la TVA").code("VATEX-EU-O"),
     );
     out_of_scope.customer.vat_number = None;
     let no_vat = Seller {

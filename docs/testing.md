@@ -18,7 +18,7 @@ empty PDF); `prepare` alone does not record.
   keeps your own.
 - Read what was issued with `issued()`, in order, or `assert_issued(|invoice| ..)`,
   `assert_issued_count(n)` and `assert_nothing_issued()`. They panic on a service that is not a fake.
-- `next_number` on a fake counts in memory, per kind and per year (`F-2026-00001`, `F-2026-00002`,
+- `next_number` on a fake counts in memory, per prefix and per year (`F-2026-00001`, `F-2026-00002`,
   `A-2026-00001`), so route tests need no migration.
 
 ## Archive and mail

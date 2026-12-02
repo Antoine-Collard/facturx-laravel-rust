@@ -6,7 +6,7 @@
 
 mod support;
 
-use facturx_laravel_rust::{FacturX, Invoice, Line};
+use facturx_laravel_rust::{FacturX, Invoice, Line, Nature};
 use rust_decimal::dec;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     facturx.assert_nothing_issued();
 
     let invoice = Invoice::new("F-2026-00042", support::today(), support::globex())
+        .nature(Nature::Services)
         .line(Line::new("Conseil", dec!(1), dec!(450), dec!(20)));
     facturx.xml(&invoice)?; // `pdf`, `xml` and `embed` record; `prepare` alone does not
 

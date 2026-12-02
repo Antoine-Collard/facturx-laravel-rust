@@ -1,11 +1,10 @@
-//! Invoice numbers without gaps, one series per kind of document and per year.
+//! Invoice numbers without gaps, one series per prefix and per year: a credit note on a deposit
+//! shares the credit notes' series.
 //!
 //! French law wants invoice numbers unique and in an unbroken chronological sequence. The last
 //! number of each series is kept in the `facturx_sequences` table and taken under a row lock, so
 //! two requests never get the same number. Call it inside the transaction that saves the invoice:
 //! if that transaction rolls back, so does the number, and the sequence keeps no hole.
-
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use en16931::Date;
 use laravel::db::{self, col, values};
@@ -33,12 +32,27 @@ impl FacturX {
     ///
     /// When the database fails, or the migration has not run.
     pub async fn next_number(&self, kind: Kind, date: Date) -> laravel::Result<String> {
-        let series = format!("{}-{}", self.settings().prefixes.of(kind), date.year());
+        let prefix = self.settings().prefixes.of(kind);
+        // A number the French rules would refuse must not be spent.
+        if !crate::provider::is_valid_prefix(prefix) {
+            return Err(laravel::Error::msg(format!(
+                "[FX-PREFIX] Le préfixe « {prefix} » ne peut pas commencer un numéro de facture : {} caractères au plus, faits de lettres, chiffres et + - _ / (ni espace ni point). Corrigez Settings.prefixes.",
+                crate::provider::MAX_PREFIX_LENGTH
+            )));
+        }
+        let series = format!("{prefix}-{}", date.year());
         let number = match self.fake_next(&series) {
             Some(number) => number,
             None => next(&series).await.map_err(|e| {
+                // A MariaDB server reached through a mysql:// URL is sent MySQL 8 syntax it rejects.
+                let error = e.to_string();
+                let mariadb = if error.contains("MariaDB") && error.contains("SQL syntax") {
+                    " Le serveur est MariaDB : déclarez-le comme tel, DATABASE_URL=mariadb://… au lieu de mysql://…, pour que les requêtes lui soient écrites dans sa syntaxe."
+                } else {
+                    ""
+                };
                 laravel::Error::msg(format!(
-                    "[FX-NUMBERING] Le numéro de la série « {series} » n'a pas pu être pris : {e}. Si la table facturx_sequences n'existe pas, lancez « laravel migrate »."
+                    "[FX-NUMBERING] Le numéro de la série « {series} » n'a pas pu être pris : {e}. Si la table facturx_sequences n'existe pas, lancez « laravel migrate ».{mariadb}"
                 ))
             })?,
         };
@@ -49,45 +63,26 @@ impl FacturX {
 /// The table holding the last number of each series.
 const TABLE: &str = "facturx_sequences";
 
-/// How many times the first number of a new series is tried, when two requests create it at once.
-const ATTEMPTS: usize = 3;
-
 /// The next number of `series`, starting at 1.
 ///
-/// Only the creation of the series' row can lose a race, so only a failed insert is retried: the
-/// next attempt finds the row the other request created and locks it.
+/// One statement creates the series' row or counts up on it, and takes the row's exclusive lock
+/// as it writes: nothing is read before the lock. Two requests that start a new series at once
+/// therefore queue on the row instead of each locking the gap where it would go, which deadlocks
+/// on MySQL, and neither sees the other's number. The number is then read back under that lock.
 pub(crate) async fn next(series: &str) -> laravel::Result<i64> {
-    let mut attempt = 1;
-    loop {
-        let insert_failed = AtomicBool::new(false);
-        let taken = db::transaction(async |_| take(series, &insert_failed).await).await;
-        if taken.is_err() && insert_failed.load(Ordering::Relaxed) && attempt < ATTEMPTS {
-            attempt += 1;
-        } else {
-            return taken;
-        }
-    }
-}
-
-/// Locks the row of `series` and counts up, or creates the row.
-async fn take(series: &str, insert_failed: &AtomicBool) -> laravel::Result<i64> {
-    let series = series.to_owned();
-    let last: Option<i64> = db::table(TABLE)
-        .filter(col("series").eq(series.clone()))
-        .lock_for_update()
-        .value("last_number")
-        .await?;
-    if let Some(last) = last {
+    db::transaction(async |_| {
         db::table(TABLE)
-            .filter(col("series").eq(series))
-            .update(values! { last_number: last + 1 })
+            .upsert(
+                values! { series: series.to_owned(), last_number: 1_i64 },
+                ["series"],
+                values! { last_number: col(format!("{TABLE}.last_number")) + 1_i64 },
+            )
             .await?;
-        Ok(last + 1)
-    } else {
-        db::table(TABLE)
-            .insert(values! { series: series, last_number: 1_i64 })
-            .await
-            .inspect_err(|_| insert_failed.store(true, Ordering::Relaxed))?;
-        Ok(1)
-    }
+        let last: Option<i64> = db::table(TABLE)
+            .filter(col("series").eq(series.to_owned()))
+            .value("last_number")
+            .await?;
+        last.ok_or_else(|| laravel::Error::msg("the series row was not written"))
+    })
+    .await
 }

@@ -86,10 +86,10 @@ impl ServiceProvider for FacturXServiceProvider {
 }
 
 /// The longest prefix that leaves room for `-2026-00001` within the 35 characters of a number.
-const MAX_PREFIX_LENGTH: usize = MAX_REFERENCE_LENGTH - "-2026-00001".len();
+pub(crate) const MAX_PREFIX_LENGTH: usize = MAX_REFERENCE_LENGTH - "-2026-00001".len();
 
 /// Whether numbers made with this prefix, `F-2026-00042`, are valid in the French flow.
-fn is_valid_prefix(prefix: &str) -> bool {
+pub(crate) fn is_valid_prefix(prefix: &str) -> bool {
     prefix.chars().count() <= MAX_PREFIX_LENGTH && has_reference_characters(prefix)
 }
 
