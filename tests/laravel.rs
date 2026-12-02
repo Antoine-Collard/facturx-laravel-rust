@@ -5,15 +5,15 @@ mod common;
 use std::sync::OnceLock;
 use std::{env, fs};
 
+use facturx_laravel_rust::en16931_formats::zugferd::{self, Profile};
+use facturx_laravel_rust::{
+    Date, Error, FacturX, FacturXServiceProvider, Invoice, InvoicePdf, Line, Settings,
+};
 use laravel::container::Inject;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::Request;
 use laravel::prelude::OrAbort as _;
 use laravel::testing::prelude::*;
-use laravel_facturx::en16931_formats::zugferd::{self, Profile};
-use laravel_facturx::{
-    Date, Error, FacturX, FacturXServiceProvider, Invoice, InvoicePdf, Line, Settings,
-};
 use rust_decimal::dec;
 
 const ENV: [(&str, &str); 12] = [
@@ -37,7 +37,7 @@ struct TempDir(String);
 impl TempDir {
     fn new(name: &str) -> Self {
         let dir = env::temp_dir().join(format!(
-            "laravel-facturx-test-{name}-{}",
+            "facturx-laravel-rust-test-{name}-{}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
@@ -602,7 +602,10 @@ async fn today_follows_the_clock_of_the_application() {
     );
 
     app.scope(async || {
-        assert_eq!(laravel_facturx::today(), Date::new(2027, 3, 4).unwrap());
+        assert_eq!(
+            facturx_laravel_rust::today(),
+            Date::new(2027, 3, 4).unwrap()
+        );
     })
     .await;
 }
@@ -618,7 +621,10 @@ async fn today_is_the_date_in_paris_not_in_utc() {
     );
 
     app.scope(async || {
-        assert_eq!(laravel_facturx::today(), Date::new(2027, 1, 1).unwrap());
+        assert_eq!(
+            facturx_laravel_rust::today(),
+            Date::new(2027, 1, 1).unwrap()
+        );
     })
     .await;
 }

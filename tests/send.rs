@@ -1,7 +1,7 @@
 //! `next_number` must stay usable from handlers, commands and queued jobs, which need a `Send` future.
 #![cfg(feature = "database")]
 
-use laravel_facturx::{Date, FacturX, Kind};
+use facturx_laravel_rust::{Date, FacturX, Kind};
 
 fn assert_send<T: Send>(_: &T) {}
 

@@ -7,7 +7,7 @@
 //! then the SIREN.
 //!
 //! ```
-//! use laravel_facturx::identifiers;
+//! use facturx_laravel_rust::identifiers;
 //!
 //! assert!(identifiers::is_valid_siren("111 111 118"));
 //! assert_eq!(identifiers::vat_number("111111118").as_deref(), Some("FR44111111118"));

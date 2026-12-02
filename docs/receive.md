@@ -4,7 +4,7 @@
 against EN 16931 and the French rules. It needs no application and no seller.
 
 ```rust
-use laravel_facturx::FacturX;
+use facturx_laravel_rust::FacturX;
 
 let inspection = FacturX::inspect(&bytes);
 println!("{inspection}"); // the EN 16931 report, then the French findings with their codes

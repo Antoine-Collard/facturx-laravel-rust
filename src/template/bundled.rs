@@ -55,7 +55,7 @@ fn private_directory() -> io::Result<PathBuf> {
     let random = RandomState::new();
     for attempt in 0_u32..16 {
         let name = format!(
-            "laravel-facturx-{}-{:016x}",
+            "facturx-laravel-rust-{}-{:016x}",
             process::id(),
             random.hash_one(attempt)
         );

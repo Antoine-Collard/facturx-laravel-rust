@@ -2,9 +2,9 @@
 
 mod common;
 
+use facturx_laravel_rust::{FacturX, FacturXServiceProvider, Kind};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
-use laravel_facturx::{FacturX, FacturXServiceProvider, Kind};
 
 /// An in-memory database migrated with the `migrate` command. `refresh_database()` is avoided: on
 /// Windows it hands sqlx-sqlite 0.9.1 a file path it cannot turn back into a URL.

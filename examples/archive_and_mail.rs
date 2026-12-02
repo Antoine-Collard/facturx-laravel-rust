@@ -4,8 +4,8 @@
 
 mod support;
 
+use facturx_laravel_rust::{Invoice, Line};
 use laravel::testing::prelude::*;
-use laravel_facturx::{Invoice, Line};
 use rust_decimal::dec;
 
 fn main() -> laravel::Result<()> {

@@ -9,8 +9,8 @@ use crate::identifiers::is_blank;
 /// An invoice, a credit note or a deposit invoice, to issue.
 ///
 /// ```
-/// use laravel_facturx::{Address, Customer, Invoice, Line};
-/// use laravel_facturx::en16931::Date;
+/// use facturx_laravel_rust::{Address, Customer, Invoice, Line};
+/// use facturx_laravel_rust::en16931::Date;
 /// use rust_decimal::dec;
 ///
 /// let invoice = Invoice::new(
@@ -19,7 +19,7 @@ use crate::identifiers::is_blank;
 ///     Customer::business("Globex SAS", "111111118", Address::new("1 rue de la Paix", "75002", "Paris")),
 /// )
 /// .line(Line::new("Accompagnement, décembre", dec!(1), dec!(1500), dec!(20)));
-/// # Ok::<(), laravel_facturx::en16931::ParseDateError>(())
+/// # Ok::<(), facturx_laravel_rust::en16931::ParseDateError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

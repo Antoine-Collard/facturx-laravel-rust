@@ -2,7 +2,7 @@
 
 ```rust
 use laravel::container::Inject;
-use laravel_facturx::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
+use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
 use rust_decimal::dec;
 
 pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
@@ -37,7 +37,7 @@ A runnable version without an application: `examples/issue.rs`.
 `proof()` the `Validated` proof other `en16931` functions ask for, `view()` the data the PDF is
 rendered from, `xml()` the CII and `embed(&pdf_a3)` the embedding into a PDF/A-3.
 
-`prepare`, `xml` and `embed` return `laravel_facturx::Error`; `pdf`, `archive` and `mail` return
+`prepare`, `xml` and `embed` return `facturx_laravel_rust::Error`; `pdf`, `archive` and `mail` return
 `laravel::Result`, into which it converts, so `?` works in a handler. An invoice that fails a check
 is never produced. `Error::SellerNotConfigured` lists the missing seller variables, `Error::Template`
 reports an unknown template, `Error::Input` a value that cannot be represented, `Error::French` and
@@ -62,7 +62,7 @@ reports an unknown template, `Error::Input` a value that cannot be represented, 
 - Customers: `Customer::business(name, siren, address)` (a French business customer must have a valid
   SIREN), `Customer::foreign_business(name, address)` (no SIREN, give its VAT number) and
   `Customer::person(name, address)` (no SIREN; the 40 € recovery indemnity is not printed).
-- `laravel_facturx::today()` is today's date in Paris, by the application's clock.
+- `facturx_laravel_rust::today()` is today's date in Paris, by the application's clock.
 - Identifiers are checked before anything is issued: SIREN and SIRET check digits (La Poste included),
   and French VAT numbers whose key and SIREN match. A French business customer must have a valid
   SIREN, as the e-invoicing reform requires; the seller VAT number is required on an invoice that
@@ -113,7 +113,7 @@ body yourself and map the error to `Error::Input`:
 ```rust
 use laravel::http::Request;
 use laravel::prelude::*;
-use laravel_facturx::{Error, FacturX, Invoice};
+use facturx_laravel_rust::{Error, FacturX, Invoice};
 
 async fn issue(facturx: Inject<FacturX>, request: Request) -> laravel::Result<String> {
     let body = request.content().or_abort(400)?;
@@ -151,7 +151,7 @@ on that copy is rendered. It never overwrites an existing file (`FX-TEMPLATE-EXI
 template other than the default must exist before the first invoice.
 
 The template reads `data.cbor`, which holds the
-[`View`](https://docs.rs/laravel-facturx/latest/laravel_facturx/view/struct.View.html) of the invoice.
+[`View`](https://docs.rs/facturx-laravel-rust/latest/facturx_laravel_rust/view/struct.View.html) of the invoice.
 Every value is already formatted the French way (`1 751,88 €`, `02/12/2026`), so the template only lays
 things out and cannot disagree with the XML. A test pins the keys of `View`: what a published template
 reads is not renamed without notice.

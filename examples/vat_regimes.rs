@@ -4,7 +4,7 @@
 
 mod support;
 
-use laravel_facturx::{Exemption, FacturX, Invoice, Line, Settings};
+use facturx_laravel_rust::{Exemption, FacturX, Invoice, Line, Settings};
 use rust_decimal::dec;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

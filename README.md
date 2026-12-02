@@ -1,9 +1,9 @@
-# laravel-facturx
+# facturx-laravel-rust
 
-[![CI](https://github.com/Antoine-Collard/laravel-facturx/actions/workflows/ci.yml/badge.svg)](https://github.com/Antoine-Collard/laravel-facturx/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/laravel-facturx.svg)](https://crates.io/crates/laravel-facturx)
-[![docs.rs](https://img.shields.io/docsrs/laravel-facturx)](https://docs.rs/laravel-facturx)
-[![MIT](https://img.shields.io/crates/l/laravel-facturx.svg)](LICENSE.md)
+[![CI](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/facturx-laravel-rust.svg)](https://crates.io/crates/facturx-laravel-rust)
+[![docs.rs](https://img.shields.io/docsrs/facturx-laravel-rust)](https://docs.rs/facturx-laravel-rust)
+[![MIT](https://img.shields.io/crates/l/facturx-laravel-rust.svg)](LICENSE.md)
 
 French e-invoicing (facture électronique) for Laravel Rust: it issues Factur-X (ZUGFeRD-compatible) PDF/A-3 invoices that carry
 the EN 16931 XML (profile EN 16931 only), after checking them against EN 16931 and the French rules.
@@ -22,7 +22,7 @@ mail) is in French.
 ## Install
 
 ```shell
-cargo add laravel-facturx                  # features: `pdf` (default), `database` for numbering
+cargo add facturx-laravel-rust             # features: `pdf` (default), `database` for numbering
 cargo add rust_decimal --features macros   # the dec! macro of the examples
 ```
 
@@ -31,7 +31,7 @@ Register the provider in `src/app.rs`:
 ```rust
 Application::configure()
     .with_providers(|providers| {
-        providers.add(laravel_facturx::FacturXServiceProvider);
+        providers.add(facturx_laravel_rust::FacturXServiceProvider);
     })
 ```
 
@@ -51,7 +51,7 @@ FACTURX_IBAN=FR7630006000011234567890189
 
 ```rust
 use laravel::container::Inject;
-use laravel_facturx::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
+use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
 use rust_decimal::dec;
 
 pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {

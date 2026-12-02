@@ -60,7 +60,7 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-CHECK` | `facturx:check` refused the invoice | Read the findings printed above |
 | `FX-CHECK-READ` | `facturx:check` cannot read the file | Give the path of a Factur-X PDF, or a CII or UBL XML |
 | `FX-SKILL-EXISTS` | `facturx:skill` found the skill already installed | Rerun with `--force` |
-| `FX-DOCS` | `facturx:docs` does not find the `docs` folder | Run `cargo fetch`, or read docs.rs/laravel-facturx |
+| `FX-DOCS` | `facturx:docs` does not find the `docs` folder | Run `cargo fetch`, or read docs.rs/facturx-laravel-rust |
 
 ## French findings
 

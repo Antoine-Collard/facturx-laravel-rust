@@ -5,9 +5,9 @@
 
 mod support;
 
+use facturx_laravel_rust::{FacturX, FacturXServiceProvider, Invoice, Kind, Line};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
-use laravel_facturx::{FacturX, FacturXServiceProvider, Invoice, Kind, Line};
 use rust_decimal::dec;
 
 /// A handler body: the number and the row stand or fall together.

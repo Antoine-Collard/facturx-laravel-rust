@@ -148,7 +148,10 @@ fn no_page_writes_an_invoice_number_with_four_digits() {
 fn the_index_lists_every_page_with_a_summary_and_names_the_version() {
     let index = read("docs/llms.txt");
     assert!(
-        index.starts_with(&format!("# laravel-facturx {}", env!("CARGO_PKG_VERSION"))),
+        index.starts_with(&format!(
+            "# facturx-laravel-rust {}",
+            env!("CARGO_PKG_VERSION")
+        )),
         "the first line names the version"
     );
     for entry in fs::read_dir(root().join("docs")).unwrap() {
@@ -185,7 +188,13 @@ fn the_skill_is_loadable() {
         "{} characters",
         description.len()
     );
-    for word in ["Factur-X", "factures", "avoirs", "FX-", "laravel-facturx"] {
+    for word in [
+        "Factur-X",
+        "factures",
+        "avoirs",
+        "FX-",
+        "facturx-laravel-rust",
+    ] {
         assert!(description.contains(word), "the description lacks {word}");
     }
 }

@@ -1,6 +1,6 @@
 # Setup
 
-laravel-facturx issues French Factur-X e-invoices (factures électroniques) from a Laravel Rust
+facturx-laravel-rust issues French Factur-X e-invoices (factures électroniques) from a Laravel Rust
 application: a PDF/A-3 carrying the EN 16931 CII XML, in the Factur-X profile EN 16931 only. The
 MINIMUM, BASIC and EXTENDED profiles are not produced, and transmission through a *plateforme
 agréée* is out of scope.
@@ -10,7 +10,7 @@ Requires Rust: rust-version 1.99 or later, and `laravel-rust` 0.1.4.
 ## Install
 
 ```shell
-cargo add laravel-facturx
+cargo add facturx-laravel-rust
 cargo add rust_decimal --features macros   # for the dec! macro used in the examples
 ```
 
@@ -30,7 +30,7 @@ application's own `Cargo.toml`.
 ```rust
 Application::configure()
     .with_providers(|providers| {
-        providers.add(laravel_facturx::FacturXServiceProvider);
+        providers.add(facturx_laravel_rust::FacturXServiceProvider);
     })
 ```
 

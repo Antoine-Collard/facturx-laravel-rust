@@ -58,8 +58,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Inspection {
     let french = received
         .invoice
         .as_ref()
-        .map(|invoice| french::check(invoice, Origin::Received))
-        .unwrap_or_default();
+        .map_or_default(|invoice| french::check(invoice, Origin::Received));
     Inspection { received, french }
 }
 

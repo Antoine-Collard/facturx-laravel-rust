@@ -6,9 +6,9 @@ use common::{
     assert_reads_back_valid, codes, credit_note, date, deposit, draft, facturx, invoice, person,
     reverse_charge, seller, settings, single_line,
 };
-use laravel_facturx::en16931_formats::Recommendation;
-use laravel_facturx::french::{is_franchise, registered_siren};
-use laravel_facturx::{
+use facturx_laravel_rust::en16931_formats::Recommendation;
+use facturx_laravel_rust::french::{is_franchise, registered_siren};
+use facturx_laravel_rust::{
     Address, Customer, Discount, Error, Exemption, FacturX, Invoice, Line, Nature, Seller, Settings,
 };
 use rust_decimal::dec;
@@ -445,7 +445,7 @@ fn the_totals_of_a_prepared_invoice_read_as_decimals() {
     assert_eq!(
         totals
             .vat_total
-            .map(laravel_facturx::en16931::InvoiceAmount::into_decimal),
+            .map(facturx_laravel_rust::en16931::InvoiceAmount::into_decimal),
         Some(dec!(276.88))
     );
     assert_eq!(totals.gross_total.into_decimal(), dec!(1751.88));
@@ -512,7 +512,7 @@ fn a_reverse_charge_is_shown_as_such_not_as_an_exemption() {
 fn an_amount_too_large_to_compute_is_an_error_not_a_panic() {
     let huge = draft("F-2026-0049").line(Line::new(
         "x",
-        laravel_facturx::Decimal::MAX,
+        facturx_laravel_rust::Decimal::MAX,
         dec!(2),
         dec!(20),
     ));
@@ -1079,7 +1079,7 @@ fn every_document_states_the_date_of_the_sale_or_service() {
     assert!(!plain.xml().contains("<ram:ApplicableHeaderTradeDelivery/>"));
 
     let delivered = invoice()
-        .nature(laravel_facturx::Nature::Goods)
+        .nature(facturx_laravel_rust::Nature::Goods)
         .delivered_on(date("2026-11-28"));
     let prepared = facturx().prepare(&delivered).unwrap();
     assert_eq!(prepared.view().delivery_date, "28/11/2026");
@@ -1179,7 +1179,7 @@ fn the_bundled_template_reads_only_keys_the_view_carries() {
 #[cfg(feature = "database")]
 mod fake_numbering {
     use super::{FacturX, date};
-    use laravel_facturx::Kind;
+    use facturx_laravel_rust::Kind;
 
     #[laravel::test]
     async fn a_fake_counts_numbers_in_memory_without_a_database() {

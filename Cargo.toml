@@ -1,12 +1,12 @@
 [package]
-name = "laravel-facturx"
+name = "facturx-laravel-rust"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 description = "French e-invoicing for Laravel Rust: Factur-X / ZUGFeRD PDF/A-3 invoices checked against EN 16931 and French rules, with credit notes, deposits, gap-free numbering and inspection of received invoices"
 license = "MIT"
-repository = "https://github.com/Antoine-Collard/laravel-facturx"
-documentation = "https://docs.rs/laravel-facturx"
+repository = "https://github.com/Antoine-Collard/facturx-laravel-rust"
+documentation = "https://docs.rs/facturx-laravel-rust"
 readme = "README.md"
 keywords = ["factur-x", "zugferd", "en16931", "e-invoicing", "laravel"]
 categories = ["web-programming", "finance"]

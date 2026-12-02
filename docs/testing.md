@@ -93,7 +93,7 @@ async fn the_invoice_route_answers_a_numbered_pdf(app: Application) {
 }
 ```
 
-- `laravel_facturx::today()` follows `travel_to`, in the Europe/Paris time zone.
+- `facturx_laravel_rust::today()` follows `travel_to`, in the Europe/Paris time zone.
 - `refresh_database()` and a `DB_CONNECTION` variable do not set up SQLite in memory: use
   `DATABASE_URL=sqlite::memory:` and the `migrate` command, as above.
 - A failed header assertion prints the whole body: for a PDF, pages of binary text. A refused
@@ -101,7 +101,7 @@ async fn the_invoice_route_answers_a_numbered_pdf(app: Application) {
 
 ## Other notes
 
-- `app.travel_to(..)` moves the clock, and `laravel_facturx::today()` follows it (the date in
+- `app.travel_to(..)` moves the clock, and `facturx_laravel_rust::today()` follows it (the date in
   Paris).
 - `app.command` mangles Windows backslashes in a path: use `app.command_args(["facturx:check", path])`.
 - The crate re-exports `en16931`, `en16931_formats`, `Date` and `Decimal`.

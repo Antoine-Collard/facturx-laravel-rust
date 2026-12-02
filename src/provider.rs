@@ -14,7 +14,7 @@ use crate::service::FacturX;
 ///
 /// ```ignore
 /// Application::configure().with_providers(|providers| {
-///     providers.add(laravel_facturx::FacturXServiceProvider);
+///     providers.add(facturx_laravel_rust::FacturXServiceProvider);
 /// })
 /// ```
 #[derive(Debug)]

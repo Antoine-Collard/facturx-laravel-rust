@@ -213,8 +213,7 @@ fn line_discount(line: &Line, modelled: &en16931::InvoiceLine, currency: &str) -
     };
     let rate = discount
         .percent
-        .map(|p| format!(" {}", percent(p)))
-        .unwrap_or_default();
+        .map_or_default(|p| format!(" {}", percent(p)));
     format!(
         "{}{rate} : −{}",
         discount.reason,
@@ -318,8 +317,7 @@ fn totals_view(invoice: &Invoice, model: &en16931::Invoice) -> TotalsView {
         gross: money(totals.gross_total.into_decimal(), currency),
         paid: totals
             .paid
-            .map(|p| money(p.into_decimal(), currency))
-            .unwrap_or_default(),
+            .map_or_default(|p| money(p.into_decimal(), currency)),
         deductions,
         due: money(totals.due.into_decimal(), currency),
         due_label: if invoice.is_credit_note() {
@@ -344,22 +342,20 @@ pub(crate) fn build(
         title: invoice.kind.title().to_owned(),
         number: invoice.number.clone(),
         date: french_date(invoice.issue_date),
-        due_date: model.due_date.map(french_date).unwrap_or_default(),
+        due_date: model.due_date.map_or_default(french_date),
         paid_in_full: !invoice.is_credit_note() && model.totals.due.is_zero(),
         seller: seller_view(seller),
         customer: customer_view(invoice),
         delivery: delivery
             .and_then(|d| d.address.as_ref())
-            .map(Address::lines)
-            .unwrap_or_default(),
+            .map_or_default(Address::lines),
         delivery_date: french_date(crate::mapping::delivery_date(invoice)),
         delivery_label: invoice.nature.date_label().to_owned(),
         purchase_order: invoice.purchase_order.clone().unwrap_or_default(),
         corrects: invoice
             .corrects
             .as_ref()
-            .map(|c| reference(&c.number, c.date))
-            .unwrap_or_default(),
+            .map_or_default(|c| reference(&c.number, c.date)),
         lines: line_views(invoice, model),
         vat: vat_views(invoice, model),
         totals: totals_view(invoice, model),

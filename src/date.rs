@@ -7,7 +7,7 @@ use en16931::Date;
 /// `freeze_time`, so an invoice dated with it follows the test.
 ///
 /// ```ignore
-/// let invoice = Invoice::new("F-2026-00042", laravel_facturx::today(), customer);
+/// let invoice = Invoice::new("F-2026-00042", facturx_laravel_rust::today(), customer);
 /// ```
 ///
 /// # Panics

@@ -1,4 +1,4 @@
-# laravel-facturx 0.1.0
+# facturx-laravel-rust 0.1.0
 
 > French e-invoicing (facture électronique) for Laravel Rust: Factur-X / ZUGFeRD PDF/A-3 invoices that carry the EN 16931 CII XML (profile EN 16931 only), checked against the French rules before they are issued. Credit notes (avoirs), deposit invoices (acomptes), discounts, VAT cases, gap-free numbering, archive and mail of the PDF, inspection of received invoices, and a fake for tests. It does not transmit invoices to a plateforme agréée.
 

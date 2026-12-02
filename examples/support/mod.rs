@@ -1,7 +1,7 @@
 //! Shared by the examples. In an application the seller comes from `.env` (`FACTURX_SELLER_*`).
 #![allow(dead_code, reason = "each example uses a subset")]
 
-use laravel_facturx::{
+use facturx_laravel_rust::{
     Address, Customer, Date, Discount, FacturX, Invoice, Line, Seller, Settings, identifiers,
 };
 use rust_decimal::dec;

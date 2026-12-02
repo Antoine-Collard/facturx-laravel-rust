@@ -1,6 +1,6 @@
-// Factur-X invoice template of laravel-facturx.
+// Factur-X invoice template of facturx-laravel-rust.
 //
-// Every value arrives formatted from Rust (see `laravel_facturx::view::View`): amounts, dates,
+// Every value arrives formatted from Rust (see `facturx_laravel_rust::view::View`): amounts, dates,
 // rates and mentions. This file only lays them out, so the PDF cannot disagree with the XML that
 // is embedded into it afterwards. Optional values are empty strings or empty lists.
 #let f = cbor("data.cbor")

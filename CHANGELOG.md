@@ -24,7 +24,7 @@ First release.
   handler, a command or a scheduled task.
 - `archive` files each issued PDF on a storage disk and refuses to write over one; `mail` sends it
   attached.
-- `laravel_facturx::today()` is the date in Paris, by the application's clock.
+- `facturx_laravel_rust::today()` is the date in Paris, by the application's clock.
 - `FacturX::inspect` and `laravel facturx:check` for received Factur-X, ZUGFeRD, CII and UBL invoices.
 - A refused invoice answers 422; every error has a stable code (`FX-…`, `FR-…`) and an `À faire :` line.
 - `FacturX::fake()` for applications' tests, numbering in memory.

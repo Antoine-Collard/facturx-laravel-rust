@@ -105,10 +105,10 @@ mod tests {
     #[test]
     fn repository_paths_point_at_the_installed_crate() {
         let page = "Runnable: `examples/issue.rs`. See `testing.md` and `CHANGELOG.md`.";
-        let rewritten = rewrite_links(page, Path::new("/crates/laravel-facturx-0.1.0"));
+        let rewritten = rewrite_links(page, Path::new("/crates/facturx-laravel-rust-0.1.0"));
         assert_eq!(
             rewritten,
-            "Runnable: `/crates/laravel-facturx-0.1.0/examples/issue.rs`. See `testing.md` and `/crates/laravel-facturx-0.1.0/CHANGELOG.md`."
+            "Runnable: `/crates/facturx-laravel-rust-0.1.0/examples/issue.rs`. See `testing.md` and `/crates/facturx-laravel-rust-0.1.0/CHANGELOG.md`."
         );
     }
 

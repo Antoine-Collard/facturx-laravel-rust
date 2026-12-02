@@ -47,7 +47,7 @@ pub async fn docs(
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs");
     if !directory.is_dir() {
         return Err(laravel::Error::msg(format!(
-            "[FX-DOCS] Le dossier {} n'existe pas : les sources de laravel-facturx ont été déplacées. Lancez `cargo fetch`, ou lisez les pages sur docs.rs/laravel-facturx.",
+            "[FX-DOCS] Le dossier {} n'existe pas : les sources de facturx-laravel-rust ont été déplacées. Lancez `cargo fetch`, ou lisez les pages sur docs.rs/facturx-laravel-rust.",
             directory.display()
         )));
     }

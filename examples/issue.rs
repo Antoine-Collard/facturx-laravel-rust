@@ -4,7 +4,7 @@
 
 mod support;
 
-use laravel_facturx::{Invoice, Line, Nature};
+use facturx_laravel_rust::{Invoice, Line, Nature};
 use rust_decimal::dec;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

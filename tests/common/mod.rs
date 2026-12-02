@@ -1,6 +1,6 @@
 #![allow(dead_code, reason = "each test binary uses a subset of the builders")]
 
-use laravel_facturx::{
+use facturx_laravel_rust::{
     Address, Customer, Date, Discount, Error, Exemption, FacturX, Invoice, Line, Prepared, Seller,
     Settings, identifiers,
 };

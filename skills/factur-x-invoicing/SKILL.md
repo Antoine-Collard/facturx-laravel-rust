@@ -1,9 +1,9 @@
 ---
 name: factur-x-invoicing
-description: Use this when a Laravel Rust application has to issue French e-invoices (factures électroniques) as Factur-X PDF/A-3, with avoirs, acomptes, gap-free numbering and French VAT cases, or has to check a received invoice, or when an error code starting with FX- or FR- needs fixing. It documents the laravel-facturx crate.
+description: Use this when a Laravel Rust application has to issue French e-invoices (factures électroniques) as Factur-X PDF/A-3, with avoirs, acomptes, gap-free numbering and French VAT cases, or has to check a received invoice, or when an error code starting with FX- or FR- needs fixing. It documents the facturx-laravel-rust crate.
 ---
 
-# Factur-X invoicing with laravel-facturx
+# Factur-X invoicing with facturx-laravel-rust
 
 The crate issues Factur-X PDF/A-3 invoices carrying the EN 16931 CII XML (profile EN 16931 only), checks the French rules before anything is issued, and inspects received invoices. It does not transmit invoices to a plateforme agréée.
 

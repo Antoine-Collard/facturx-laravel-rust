@@ -10,10 +10,10 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use laravel::testing::prelude::*;
-use laravel_facturx::{
+use facturx_laravel_rust::{
     Address, Customer, Date, Discount, Exemption, FacturX, Invoice, Line, Nature, Settings,
 };
+use laravel::testing::prelude::*;
 use rust_decimal::dec;
 
 fn date(year: i32, month: u8, day: u8) -> Date {

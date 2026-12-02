@@ -16,7 +16,7 @@
 //!
 //! ```ignore
 //! use laravel::container::Inject;
-//! use laravel_facturx::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
+//! use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line};
 //! use rust_decimal::dec;
 //!
 //! pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
