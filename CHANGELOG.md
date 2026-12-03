@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-03)
+
+Documentation only, no code change.
+
+- The README is reorganised: a table of contents, a features table, a quick start in four steps,
+  guides by task, the `FR-*` rules and the CI validators as tables, and a render of the demo
+  invoice.
+- A French README, `README.fr.md`, on GitHub.
+
 ## 0.2.0 (2026-12-03)
 
 - Breaking: `en16931` and `en16931-formats` 0.12, which this crate re-exports (`en16931`,

@@ -1,6 +1,6 @@
 [package]
 name = "facturx-laravel-rust"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.99"
 description = "French e-invoicing for Laravel Rust (laravel-rust): Factur-X / ZUGFeRD PDF/A-3 e-invoices for France (facture électronique), checked against EN 16931 (en16931) and the French BR-FR rules, with credit notes, deposits, gap-free numbering, and validation of received e-invoices against the official schematron"
