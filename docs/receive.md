@@ -42,7 +42,9 @@ the invoice as `FacturX::inspect` does, then runs the official rules when the se
 in France; the findings land in `inspection.official`.
 
 ```toml
-facturx-laravel-rust = { version = "0.1.2", features = ["official-rules"] }
+facturx-laravel-rust = { version = "0.2", features = ["official-rules"] }
+# an application that only receives invoices needs no PDF rendering:
+facturx-laravel-rust = { version = "0.2", default-features = false, features = ["official-rules"] }
 ```
 
 The FNFE-MPE does not allow its rules to be redistributed, so they are downloaded once, from
@@ -98,9 +100,11 @@ unreadable path as `FX-CHECK-READ`.
 For invoices uploaded through a form, do not use Laravel's `mimes` rule: it sniffs the content and
 rejects XML.
 
-Known limit: a final invoice that cites several deposit invoices in BG-3 is valid Factur-X, but
-`en16931-formats` 0.11 reads it against the stricter D16B schema and refuses it with « duplicate
-…/InvoiceReferencedDocument ». The fix is proposed upstream; until it is released, check such an
-invoice by hand.
+A final invoice that cites several deposit invoices in BG-3 is read from its Factur-X or ZUGFeRD
+PDF, against the Factur-X schema, which allows it. Known limit: the same XML received alone, as a
+CII file, is read against the stricter CII D16B schema and refused with « duplicate
+…/InvoiceReferencedDocument », though the official French rules accept it (with the feature
+`official-rules`, `inspection.official` says so). Ask for the PDF, or check such an XML with
+`OfficialRules`.
 
 Runnable: `examples/receive.rs`.

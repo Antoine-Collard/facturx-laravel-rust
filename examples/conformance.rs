@@ -163,6 +163,21 @@ fn deposit_cases() -> Vec<Case> {
                 ))
                 .deducts_deposit("FA-2026-00001", date(2026, 11, 15), dec!(500), dec!(20)),
         ),
+        (
+            // Both deposit invoices in BG-3, as the Factur-X schema allows.
+            "final-after-two-deposits",
+            support::facturx(),
+            Invoice::new("F-2026-00104", today, support::globex())
+                .nature(Nature::Services)
+                .line(Line::new(
+                    "Mission de conseil",
+                    dec!(1),
+                    dec!(3000),
+                    dec!(20),
+                ))
+                .deducts_deposit("FA-2026-00002", date(2026, 10, 15), dec!(500), dec!(20))
+                .deducts_deposit("FA-2026-00003", date(2026, 11, 15), dec!(700), dec!(20)),
+        ),
     ]
 }
 

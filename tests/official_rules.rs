@@ -74,6 +74,31 @@ fn a_rule_only_the_official_schematron_checks_refuses_the_invoice() {
 }
 
 #[test]
+fn a_final_invoice_naming_two_deposits_in_bg_3_passes_the_french_cii_rules() {
+    let Some(rules) = rules() else { return };
+    let last = common::single_line("F-2026-00121", rust_decimal::dec!(1000))
+        .deducts_deposit(
+            "FA-2026-00001",
+            common::date("2026-10-15"),
+            rust_decimal::dec!(200),
+            rust_decimal::dec!(20),
+        )
+        .deducts_deposit(
+            "FA-2026-00002",
+            common::date("2026-11-15"),
+            rust_decimal::dec!(300),
+            rust_decimal::dec!(20),
+        );
+    let xml = common::facturx().xml(&last).unwrap();
+    assert_eq!(xml.matches("<ram:InvoiceReferencedDocument>").count(), 2);
+    let inspection = rules.inspect(xml.as_bytes());
+    let report = report(inspection.official.as_ref());
+    assert_eq!(report.rule_set, "fr-ctc-cii-en16931");
+    assert!(report.schema_errors.is_empty(), "{inspection}");
+    assert!(report.findings.is_empty(), "{inspection}");
+}
+
+#[test]
 fn an_invoice_from_a_seller_abroad_is_outside_the_french_flow() {
     let Some(rules) = rules() else { return };
     // The seller's address comes first in the document.

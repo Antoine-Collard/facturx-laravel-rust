@@ -177,6 +177,37 @@ async fn a_credit_note_renders_and_reads_back_valid(app: Application) {
 }
 
 #[laravel::test(app = create)]
+async fn a_final_invoice_after_two_deposits_names_both_in_its_pdf_and_reads_back(app: Application) {
+    let facturx = app.resolve::<FacturX>().await;
+    let last = common::single_line("F-2026-00121", dec!(1000))
+        .deducts_deposit(
+            "FA-2026-00001",
+            common::date("2026-10-15"),
+            dec!(200),
+            dec!(20),
+        )
+        .deducts_deposit(
+            "FA-2026-00002",
+            common::date("2026-11-15"),
+            dec!(300),
+            dec!(20),
+        );
+
+    let pdf = render(&app, &facturx, &last).await;
+
+    assert_valid_factur_x(&pdf);
+    let read = FacturX::inspect(pdf.bytes());
+    let numbers: Vec<&str> = read
+        .invoice()
+        .unwrap()
+        .preceding_invoices
+        .iter()
+        .map(|p| p.reference.as_str())
+        .collect();
+    assert_eq!(numbers, ["FA-2026-00001", "FA-2026-00002"]);
+}
+
+#[laravel::test(app = create)]
 async fn a_deposit_invoice_renders_and_reads_back_valid(app: Application) {
     let facturx = app.resolve::<FacturX>().await;
 

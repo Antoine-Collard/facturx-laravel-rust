@@ -4,7 +4,9 @@
 mod common;
 
 use common::{credit_note, customer, date, deposit, draft, facturx, single_line};
-use facturx_laravel_rust::{Address, CodedNote, Customer, Error, Exemption, Invoice, Line, Nature};
+use facturx_laravel_rust::{
+    Address, CodedNote, Customer, Error, Exemption, FacturX, Invoice, Line, Nature,
+};
 use rust_decimal::dec;
 
 fn input_error(invoice: &Invoice) -> String {
@@ -163,10 +165,46 @@ fn several_deposit_invoices_are_all_named() {
 
     let prepared = facturx().prepare(&last).unwrap();
 
-    assert!(prepared.view().mentions.contains(
-        &"Factures d'acompte reprises : FA-2026-00001 du 15/10/2026, FA-2026-00002 du 15/11/2026"
-            .to_owned()
-    ));
+    // BG-3 names both, in the XML the PDF carries; each also has its own line.
+    let numbers: Vec<&str> = prepared
+        .invoice()
+        .preceding_invoices
+        .iter()
+        .map(|p| p.reference.as_str())
+        .collect();
+    assert_eq!(numbers, ["FA-2026-00001", "FA-2026-00002"]);
+    assert_eq!(
+        prepared
+            .xml()
+            .matches("<ram:InvoiceReferencedDocument>")
+            .count(),
+        2
+    );
+    let lines: Vec<&str> = prepared
+        .view()
+        .lines
+        .iter()
+        .map(|l| l.description.as_str())
+        .collect();
+    assert!(lines.contains(&"Reprise de l'acompte FA-2026-00001 du 15/10/2026"));
+    assert!(lines.contains(&"Reprise de l'acompte FA-2026-00002 du 15/11/2026"));
+    assert!(
+        !prepared
+            .view()
+            .mentions
+            .iter()
+            .any(|m| m.starts_with("Factures d'acompte reprises"))
+    );
+    // The PDF reads back with both (tests/laravel.rs), and the French CII rules accept the XML
+    // (tests/official_rules.rs). The XML alone is read as plain CII against D16B, which allows one
+    // BG-3: `en16931-formats` 0.12 refuses the second. The day it reads it, update docs/receive.md.
+    let inspection = FacturX::inspect(prepared.xml().as_bytes());
+    assert!(
+        inspection
+            .to_string()
+            .contains("duplicate    CrossIndustryInvoice/SupplyChainTradeTransaction/ApplicableHeaderTradeSettlement/InvoiceReferencedDocument"),
+        "{inspection}"
+    );
 }
 
 #[test]
