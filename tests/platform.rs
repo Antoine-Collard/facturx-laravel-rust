@@ -224,6 +224,29 @@ async fn refusals_carry_the_platforms_error_code(_app: Application) {
     );
 }
 
+#[laravel::test(app = create)]
+async fn a_status_is_sent_as_not_applicable(_app: Application) {
+    let http = client::fake().with(
+        "pa.example/flow-service/v1/flows",
+        client::response()
+            .status(202)
+            .json(json!({ "flowId": "c1", "submittedAt": "2026-12-03T10:15:30Z" })),
+    );
+    let status = b"<rsm:CrossDomainAcknowledgementAndResponse xmlns:rsm=\"x\"/>".to_vec();
+    let document = Document::new("212.xml", status).unwrap();
+    assert_eq!(document.syntax(), Syntax::Cdar);
+
+    platform().send(&document).await.unwrap();
+
+    http.assert_sent(|request: &Request| {
+        let info = request.files().iter().find(|f| f.name() == "flowInfo");
+        let info: Value = info.map_or(Value::Null, |f| {
+            serde_json::from_slice(f.contents()).unwrap()
+        });
+        info["flowSyntax"] == "CDAR" && info["processingRule"] == "NotApplicable"
+    });
+}
+
 #[test]
 fn a_document_the_platform_cannot_take_is_refused_before_sending() {
     let error = Document::new("page.html", b"<html></html>".to_vec()).unwrap_err();

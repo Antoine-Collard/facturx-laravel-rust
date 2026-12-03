@@ -8,9 +8,31 @@ written for the earlier 1.2.0 annexes differ: 1.3.0 pages searches with a cursor
 directory routes. Your platform gives you its URLs and credentials; the package creates no account.
 
 A platform that offers only its own API is out of reach of this client. Ask yours whether it
-implements XP Z12-013: no rule obliges it to. The client is tested against a platform faked from
-the annexes, not yet against a real one: run it on your platform's test environment before
-production.
+implements XP Z12-013: no rule obliges it to.
+
+## Tested on a real platform
+
+On 3 December 2026 the client ran against the sandbox of SUPER PDP, a plateforme agréée
+registered by the DGFiP, through its XP Z12-013 API (Flow Service 1.3.0):
+
+- an OAuth2 token from client credentials, then an invoice sent as CII and accepted;
+- the invoice found again by its tracking id, received by the buyer, downloaded and read back;
+- the buyer's 210 « Refusée » and the seller's 212 « Encaissée » accepted, and the seller
+  receiving the whole life cycle: 200 Déposée, 201 Émise, 202 Reçue, 203 Mise à disposition,
+  210 Refusée with its reason and comment;
+- the directory lines of a real company.
+
+What it taught:
+
+- When the platform refuses a flow, the acknowledgement may say only `Error`. The reason comes
+  as a life-cycle status, 213 « Rejetée », with the rule broken (`BR-FR-21_BT-49`, for example):
+  search the statuses received (`FlowQuery::received_statuses`) and download it.
+- The platform applies the official French rules to what it receives: issue invoices with this
+  package's checks on, and they pass.
+- The tracking id is the sender's own: the buyer sees the flow without it.
+
+Every platform implements the norm its own way and at its own pace: run the client on your
+platform's test environment before production.
 
 ## Configure
 

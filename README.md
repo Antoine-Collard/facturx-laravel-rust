@@ -245,8 +245,9 @@ prefixes ([docs/setup.md](docs/setup.md#several-sellers)).
 ### Plateforme agréée
 
 [docs/platform.md](docs/platform.md): the AFNOR XP Z12-013 API (June 2026 edition, OpenAPI
-annexes A and B version 1.3.0), configured by `FACTURX_PLATFORM_*`. Ask your platform whether it
-offers this API: no rule obliges it to.
+annexes A and B version 1.3.0), configured by `FACTURX_PLATFORM_*`, and tested on the sandbox of
+SUPER PDP, a registered plateforme agréée. Ask your platform whether it offers this API: no rule
+obliges it to.
 
 ```rust
 let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, with its SHA-256
@@ -393,8 +394,10 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   `fr-ctc-flux10` and `fr-ctc-cdar` (which checks the CDAR D22B XSD) with no finding, in CI; the
   flux 10 files also pass the DGFiP's XSD (external specifications v3.2).
 - The platform client follows the OpenAPI of XP Z12-013, June 2026 edition (annexes A and B,
-  version 1.3.0, as the FNFE-MPE publishes them); it is tested against a platform faked from them.
-  It has not been run against a real platform yet: try it on your platform's sandbox first.
+  version 1.3.0, as the FNFE-MPE publishes them); it is tested against a platform faked from them,
+  and ran on the sandbox of SUPER PDP, a registered plateforme agréée: an invoice sent, accepted,
+  received and read back by the buyer, its refusal (210) and collection (212) statuses accepted,
+  and the directory read ([docs/platform.md](docs/platform.md#tested-on-a-real-platform)).
 
 ## Feature flags
 

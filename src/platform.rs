@@ -81,8 +81,9 @@ impl Syntax {
     }
 }
 
-/// What the platform does with a flow (`processingRule`): `B2B` e-invoicing, `B2BInt` or `B2C`
-/// e-reporting… The platform computes it when it is not given.
+/// What the platform does with a flow (`processingRule`), the ten values of the norm: `B2B`
+/// e-invoicing, `B2BInt` or `B2C` e-reporting… The platform computes it when it is not given;
+/// a status or an e-reporting file is sent as `NotApplicable`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ProcessingRule {
@@ -94,10 +95,18 @@ pub enum ProcessingRule {
     B2C,
     /// E-invoicing to the public sector.
     B2G,
+    /// To the public sector, international.
+    B2GInt,
     /// Not a regulated flow.
     OutOfScope,
+    /// To the public sector, not a regulated flow.
+    B2GOutOfScope,
     /// Archived only, not transmitted.
     ArchiveOnly,
+    /// A flow the rule does not apply to: a life-cycle status, an e-reporting file.
+    NotApplicable,
+    /// Not determined.
+    Undefined,
 }
 
 impl ProcessingRule {
@@ -107,8 +116,12 @@ impl ProcessingRule {
             Self::B2BInt => "B2BInt",
             Self::B2C => "B2C",
             Self::B2G => "B2G",
+            Self::B2GInt => "B2GInt",
             Self::OutOfScope => "OutOfScope",
+            Self::B2GOutOfScope => "B2GOutOfScope",
             Self::ArchiveOnly => "ArchiveOnly",
+            Self::NotApplicable => "NotApplicable",
+            Self::Undefined => "Undefined",
         }
     }
 }
@@ -140,14 +153,16 @@ impl Document {
         Ok(Self::with_syntax(name, syntax, bytes))
     }
 
-    /// A document of a known syntax.
+    /// A document of a known syntax. A status or an e-reporting file is sent as `NotApplicable`;
+    /// an invoice leaves its processing rule to the platform.
     #[must_use]
     pub fn with_syntax(name: impl Into<String>, syntax: Syntax, bytes: impl Into<Vec<u8>>) -> Self {
         Self {
             name: name.into(),
             syntax,
             bytes: bytes.into(),
-            processing_rule: None,
+            processing_rule: matches!(syntax, Syntax::Cdar | Syntax::Frr)
+                .then_some(ProcessingRule::NotApplicable),
             tracking_id: None,
         }
     }
