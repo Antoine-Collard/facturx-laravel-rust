@@ -25,8 +25,20 @@ pub use prepared::Prepared;
 ///
 /// Registered by [`crate::FacturXServiceProvider`]; inject it in a handler:
 ///
-/// ```ignore
+#[cfg_attr(feature = "pdf", doc = "```")]
+#[cfg_attr(not(feature = "pdf"), doc = "```ignore")]
+/// # use laravel::container::Inject;
+/// # use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line, Nature};
+/// # use rust_decimal::dec;
 /// pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
+/// #   let customer = Customer::business(
+/// #       "Globex SAS",
+/// #       "222222226",
+/// #       Address::new("5 avenue des Tilleuls", "75011", "Paris"),
+/// #   );
+/// #   let invoice = Invoice::new("F-2026-00042", Date::new(2026, 12, 2)?, customer)
+/// #       .nature(Nature::Services)
+/// #       .line(Line::new("Accompagnement", dec!(1), dec!(1500), dec!(20)));
 ///     facturx.pdf(&invoice).await
 /// }
 /// ```

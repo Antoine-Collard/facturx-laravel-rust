@@ -22,7 +22,13 @@ pub(crate) fn deserialize_option<'de, D: Deserializer<'de>>(
 /// year, though UTC is still on 31 December. The clock is the one tests move with `travel_to` and
 /// `freeze_time`, so an invoice dated with it follows the test.
 ///
-/// ```ignore
+/// ```no_run
+/// # use facturx_laravel_rust::{Address, Customer, Invoice};
+/// # let customer = Customer::business(
+/// #     "Globex SAS",
+/// #     "222222226",
+/// #     Address::new("5 avenue des Tilleuls", "75011", "Paris"),
+/// # );
 /// let invoice = Invoice::new("F-2026-00042", facturx_laravel_rust::today(), customer);
 /// ```
 ///

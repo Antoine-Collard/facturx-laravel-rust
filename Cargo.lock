@@ -1220,7 +1220,7 @@ dependencies = [
 
 [[package]]
 name = "facturx-laravel-rust"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "en16931",
  "en16931-formats",

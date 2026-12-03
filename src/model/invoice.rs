@@ -266,8 +266,18 @@ impl Invoice {
     /// annex A, cases 20 and 21). A deposit invoice of 500 € excluding VAT at 20 %, on a mission
     /// of 1 500 € excluding VAT:
     ///
-    /// ```ignore
+    /// ```
+    /// # use facturx_laravel_rust::{Address, Customer, Date, Invoice, Line, Nature};
+    /// # use rust_decimal::dec;
+    /// # let customer = Customer::business(
+    /// #     "Globex SAS",
+    /// #     "222222226",
+    /// #     Address::new("5 avenue des Tilleuls", "75011", "Paris"),
+    /// # );
+    /// # let date = Date::new(2026, 12, 2).unwrap();
+    /// # let deposit_date = Date::new(2026, 11, 15).unwrap();
     /// let invoice = Invoice::new("F-2026-00042", date, customer)
+    ///     .nature(Nature::Services)
     ///     .line(Line::new("Mission de conseil", dec!(1), dec!(1500), dec!(20)))
     ///     .deducts_deposit("FA-2026-00001", deposit_date, dec!(500), dec!(20));
     /// // 1 000 € excluding VAT, 200 € of VAT, 1 200 € to pay

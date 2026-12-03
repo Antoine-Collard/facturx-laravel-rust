@@ -14,7 +14,11 @@
 //!
 //! # Issue an invoice
 //!
-//! ```ignore
+//! Register `FacturXServiceProvider` in `src/app.rs`, describe the seller in `.env` (see
+//! [Configuration](#configuration)), then render the invoice from a handler:
+//!
+#![cfg_attr(feature = "pdf", doc = "```")]
+#![cfg_attr(not(feature = "pdf"), doc = "```ignore")]
 //! use laravel::container::Inject;
 //! use facturx_laravel_rust::{Address, Customer, Date, FacturX, Invoice, InvoicePdf, Line, Nature};
 //! use rust_decimal::dec;
@@ -64,7 +68,28 @@
 //!
 //! # Validate a received invoice
 //!
-//! [`FacturX::inspect`] reads a Factur-X or `ZUGFeRD` PDF, CII or UBL and checks EN 16931 and the French rules.
+//! [`FacturX::inspect`] reads a Factur-X or `ZUGFeRD` PDF, CII or UBL and checks it against the
+//! EN 16931 rules of [`en16931`] and, for a French seller or buyer, the French rules of [`french`]
+//! (codes `FR-*`: identifiers, VAT numbers and rates, number format, decimals, dates, currency,
+//! directory addresses, due date, franchise). Those are this crate's own checks, not the full
+//! "BR-FR" schematron of the French tax administration: run that one too (with Mustang, for
+//! instance) when a received invoice must meet every rule of the French flow.
+//!
+//! # Configuration
+//!
+//! The seller and the defaults come from `.env`. Required to issue an invoice:
+//! `FACTURX_SELLER_NAME`, `FACTURX_SELLER_SIREN`, `FACTURX_SELLER_STREET`,
+//! `FACTURX_SELLER_POST_CODE`, `FACTURX_SELLER_CITY`, and `FACTURX_SELLER_VAT_NUMBER` on an
+//! invoice that charges VAT; [`Error::SellerNotConfigured`] names what is missing.
+//!
+//! Optional: `FACTURX_SELLER_SIRET`, `FACTURX_SELLER_LEGAL_FORM`, `FACTURX_SELLER_REGISTRATION`,
+//! `FACTURX_SELLER_ELECTRONIC_ADDRESS`, `FACTURX_SELLER_EMAIL`, `FACTURX_SELLER_PHONE`,
+//! `FACTURX_SELLER_COUNTRY`, `FACTURX_IBAN`, `FACTURX_BIC`, `FACTURX_PAYMENT_DAYS`,
+//! `FACTURX_VAT_FRANCHISE`, `FACTURX_VAT_FRANCHISE_MENTION`, `FACTURX_VAT_ON_DEBITS`,
+//! `FACTURX_LATE_PENALTIES`, `FACTURX_EARLY_PAYMENT_DISCOUNT`, `FACTURX_TEMPLATE`,
+//! `FACTURX_PREFIX`, `FACTURX_CREDIT_NOTE_PREFIX`, `FACTURX_DEPOSIT_PREFIX`, `FACTURX_DISK` and
+//! `FACTURX_DIRECTORY`. Their defaults and meaning are in `docs/setup.md` (`laravel facturx:docs`
+//! prints where the pages are).
 //!
 //! # Test with `FacturX::fake()`
 //!
