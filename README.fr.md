@@ -82,8 +82,8 @@ dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931) et
 | 🧮 **Tous les documents** | Factures, avoirs, factures d'acompte et factures finales, remises par ligne ou sur toute la facture. |
 | 🔁 **Abonnements** | La période de facturation et le contrat, le paiement par prélèvement SEPA (mandat, identifiant créancier) ou par carte bancaire. |
 | 🏪 **Places de marché et mandats** | Payée via une place de marché (bénéficiaire BG-10), établie par un tiers sous mandat de facturation, autofacturation (389, 261, 500). Factures en toute devise, TVA en euros. |
-| 📡 **Votre plateforme agréée** | L'API AFNOR XP Z12-013 : envoyer, suivre l'acquittement, récupérer factures et statuts reçus, interroger l'annuaire. OAuth2 ou jeton. |
-| 📊 **E-reporting et statuts** | Le flux 10 (ventes B2C par jour, factures internationales, paiements) et les statuts CDAR (212 Encaissée, 210 Refusée…), conformes aux règles officielles. |
+| 📡 **Votre plateforme agréée** | L'API AFNOR XP Z12-013 (édition de juin 2026 ; plateforme agréée, ex-PDP) : envoyer, suivre l'acquittement, récupérer factures et statuts reçus, interroger l'annuaire. OAuth2 ou jeton. |
+| 📊 **E-reporting et statuts** | L'e-reporting (ereporting, flux 10 : ventes B2C par jour, factures internationales, paiements) et les statuts CDAR (212 Encaissée, 210 Refusée…), conformes aux règles officielles. |
 | 🗂️ **Numérotation sans trou** | `F-2026-00042`, dans votre base, sûre sous requêtes simultanées sur MySQL, MariaDB et PostgreSQL. |
 | 📬 **Archivage et mail** | Le PDF rangé sur un disque Laravel, envoyé en français. |
 | 📥 **Factures reçues** | Factur-X, ZUGFeRD, CII ou UBL, vérifiées selon EN 16931 et les règles françaises, et selon le schématron officiel de la FNFE-MPE avec `official-rules`. |
@@ -234,12 +234,19 @@ invoice.paid(total).due(paid_on).payment(Payment::intermediary("Place SAS", Some
 invoice.issued_by("Place SAS"); // « Facture établie par Place SAS au nom et pour le compte de … »
 // Autofacturation : votre entreprise achète et facture pour son fournisseur, vendeur du service.
 FacturX::new(supplier, settings).pdf(&invoice.self_billed()).await?; // 389, « Autofacturation »
+// En dollars : le taux de la BCE le jour où la TVA est exigible ; le total de TVA est aussi donné en euros.
+invoice.currency("USD").exchange_rate(dec!(1.0823));
 ```
+
+Une même application peut facturer pour plusieurs vendeurs (un SaaS, une place de marché) : un
+service par vendeur avec `FacturX::new(seller, settings)` au lieu de celui du `.env`, chacun avec
+ses propres préfixes de numéros ([docs/setup.md](docs/setup.md#several-sellers)).
 
 ### Plateforme agréée
 
-[docs/platform.md](docs/platform.md) : l'API AFNOR XP Z12-013, configurée par
-`FACTURX_PLATFORM_*`.
+[docs/platform.md](docs/platform.md) : l'API AFNOR XP Z12-013 (édition de juin 2026, annexes
+OpenAPI A et B en version 1.3.0), configurée par `FACTURX_PLATFORM_*`. Demandez à votre plateforme
+si elle propose cette API : aucune règle ne l'y oblige.
 
 ```rust
 let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, avec son SHA-256
@@ -253,7 +260,11 @@ let lines = platform.directory_lines("222222226", None).await?;   // où une ent
 
 ### E-reporting et statuts du cycle de vie
 
-[docs/ereporting.md](docs/ereporting.md) et [docs/statuses.md](docs/statuses.md).
+[docs/ereporting.md](docs/ereporting.md) et [docs/statuses.md](docs/statuses.md). Certaines
+plateformes construisent l'e-reporting à partir de ce que vous leur envoyez : demandez à la vôtre
+avant de produire les fichiers. Le statut « Encaissée » n'est dû que pour des services dont la TVA
+est exigible à l'encaissement : un vendeur de biens, ou sous option TVA sur les débits, n'en
+envoie pas.
 
 ```rust
 let mut report = TransactionsReport::new(declarant, sender, start, end);
@@ -383,8 +394,10 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
 - Les fichiers d'e-reporting (flux 10) et les statuts (CDAR) passent les jeux FR CTC 1.4.0.04
   `fr-ctc-flux10` et `fr-ctc-cdar` (qui vérifie aussi le XSD CDAR D22B) sans aucune anomalie, en CI ;
   les fichiers du flux 10 passent aussi le XSD de la DGFiP (spécifications externes v3.2).
-- Le client de plateforme suit l'OpenAPI de XP Z12-013 (annexes A et B, v1.3.0) ; il est testé
-  contre une plateforme simulée d'après elle.
+- Le client de plateforme suit l'OpenAPI de XP Z12-013, édition de juin 2026 (annexes A et B,
+  version 1.3.0, telles que la FNFE-MPE les publie) ; il est testé contre une plateforme simulée
+  d'après elles. Il n'a pas encore tourné contre une vraie plateforme : essayez-le d'abord sur
+  l'environnement de test de la vôtre.
 
 ## Features Cargo
 

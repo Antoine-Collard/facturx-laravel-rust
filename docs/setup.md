@@ -102,6 +102,43 @@ A missing required variable is reported as `FX-SELLER` when the first invoice is
 Outside an application, `FacturX::new(seller, settings)` builds the service from a `Seller` and
 `Settings`, and `FacturX::from_config(&config)` from a `FacturXConfig`.
 
+## Several sellers
+
+A SaaS that invoices on behalf of its customers, or a marketplace that issues invoices for its
+sellers, keeps each seller in its database rather than in `.env`. Build one service per seller,
+when it is needed:
+
+```rust
+use facturx_laravel_rust::{Address, FacturX, Prefixes, Seller, Settings};
+
+fn facturx_for(tenant: &Tenant) -> FacturX {
+    let seller = Seller {
+        name: tenant.name.clone(),
+        siren: tenant.siren.clone(),
+        vat_number: tenant.vat_number.clone(),
+        address: Address::new(&tenant.street, &tenant.post_code, &tenant.city),
+        iban: tenant.iban.clone(),
+        ..Seller::default()
+    };
+    let settings = Settings {
+        // One gap-free series per seller: its own prefixes.
+        prefixes: Prefixes {
+            invoice: format!("F{}", tenant.code),
+            credit_note: format!("A{}", tenant.code),
+            deposit: format!("FA{}", tenant.code),
+        },
+        ..Settings::default()
+    };
+    FacturX::new(seller, settings)
+}
+```
+
+- Every check runs on that seller: its SIREN, VAT number and IBAN, as at boot for the `.env` one.
+- `next_number` keeps one series per prefix and year, so each seller's numbers stay gap-free and
+  apart (BOI-TVA-DECLA-30-20-20-10, § 120-130, for invoices issued in another company's name).
+- An invoice issued in the seller's name by the platform says so with `.issued_by(..)`, and
+  self-billing with `.self_billed()` (see `marketplaces.md`).
+
 ## Invoice numbers
 
 `F-2026-00042`: prefix, year, five digits. `FacturX::next_number` writes them (see `numbering.md`);

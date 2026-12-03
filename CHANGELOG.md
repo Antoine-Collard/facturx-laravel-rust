@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1 (2026-12-03)
+
+Documentation, and laravel-rust 0.1.5. No change to the API.
+
+- The platform client's norm is named exactly: XP Z12-013, June 2026 edition, OpenAPI annexes
+  A and B version 1.3.0 (clients for the earlier 1.2.0 annexes differ). The docs say it has not
+  run against a real platform yet.
+- `docs/setup.md` shows how to invoice for several sellers (SaaS, marketplace): one service per
+  seller, each with its own number series.
+- `docs/ereporting.md` says to ask the platform first, and when payments are owed;
+  `docs/statuses.md` says a seller of goods sends no « Encaissée » status.
+- The README shows an invoice in another currency with its exchange rate.
+- Tested with laravel-rust 0.1.5 (the dependency stays `^0.1.4`); the lockfile takes 0.1.5.
+
 ## 0.4.0 (2026-12-03)
 
 The plateforme agréée, e-reporting, life-cycle statuses, marketplaces and foreign currencies.

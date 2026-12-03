@@ -21,7 +21,9 @@ FNFE-MPE rule set `fr-ctc-cdar` 1.4.0.04, which checks the D22B XSD too; CI chec
 
 ## Collected (212)
 
-A seller of services whose VAT is due on payment (no `FACTURX_VAT_ON_DEBITS`) owes it once paid:
+A seller of services whose VAT is due on payment (no `FACTURX_VAT_ON_DEBITS`) owes it once paid.
+A seller of goods, or of services under VAT on debits, owes none: its VAT is due when the goods
+are delivered or the invoice issued, and the administration already knows it from the invoice.
 
 ```rust
 use facturx_laravel_rust::status::Status;
