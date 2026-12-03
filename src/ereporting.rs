@@ -469,7 +469,7 @@ impl TransactionsReport {
             ));
         }
         if business {
-            self.invoices.push(international(invoice, &number)?);
+            self.invoices.push(international(invoice, &number, date)?);
             return Ok(self);
         }
         if declarant.role == Role::Buyer {
@@ -811,7 +811,7 @@ impl PaymentsReport {
 }
 
 /// Block 10.1 for one invoice.
-fn international(invoice: &en16931::Invoice, number: &str) -> Result<String, Error> {
+fn international(invoice: &en16931::Invoice, number: &str, issued: Date) -> Result<String, Error> {
     let type_code = invoice.type_code.as_ref().map_or("380", |c| c.as_str());
     if !TYPE_CODES.contains(&type_code) {
         return Err(report_error(
@@ -827,7 +827,7 @@ fn international(invoice: &en16931::Invoice, number: &str) -> Result<String, Err
         xml,
         "    <Invoice>\n      <ID>{}</ID>\n      <IssueDate>{}</IssueDate>\n      <TypeCode>{type_code}</TypeCode>\n      <CurrencyCode>{}</CurrencyCode>\n",
         escape(number),
-        invoice.issue_date.map(compact).unwrap_or_default(),
+        compact(issued),
         escape(currency)
     );
     if let Some(due) = invoice.due_date {
