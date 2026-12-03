@@ -245,8 +245,9 @@ ses propres préfixes de numéros ([docs/setup.md](docs/setup.md#several-sellers
 ### Plateforme agréée
 
 [docs/platform.md](docs/platform.md) : l'API AFNOR XP Z12-013 (édition de juin 2026, annexes
-OpenAPI A et B en version 1.3.0), configurée par `FACTURX_PLATFORM_*`. Demandez à votre plateforme
-si elle propose cette API : aucune règle ne l'y oblige.
+OpenAPI A et B en version 1.3.0), configurée par `FACTURX_PLATFORM_*`, et testée sur le bac à
+sable de SUPER PDP, plateforme agréée immatriculée. Demandez à votre plateforme si elle propose
+cette API : aucune règle ne l'y oblige.
 
 ```rust
 let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, avec son SHA-256
@@ -396,8 +397,10 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   les fichiers du flux 10 passent aussi le XSD de la DGFiP (spécifications externes v3.2).
 - Le client de plateforme suit l'OpenAPI de XP Z12-013, édition de juin 2026 (annexes A et B,
   version 1.3.0, telles que la FNFE-MPE les publie) ; il est testé contre une plateforme simulée
-  d'après elles. Il n'a pas encore tourné contre une vraie plateforme : essayez-le d'abord sur
-  l'environnement de test de la vôtre.
+  d'après elles, et a tourné sur le bac à sable de SUPER PDP, plateforme agréée immatriculée : une
+  facture envoyée, acceptée, reçue et relue par l'acheteur, ses statuts de refus (210) et
+  d'encaissement (212) acceptés, et l'annuaire lu
+  ([docs/platform.md](docs/platform.md#tested-on-a-real-platform)).
 
 ## Features Cargo
 

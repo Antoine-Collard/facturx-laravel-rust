@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.2 (2026-12-03)
+
+The platform client, run on a real plateforme agréée.
+
+- Tested on the sandbox of SUPER PDP through its XP Z12-013 API: an invoice sent and accepted,
+  received, downloaded and read back by the buyer; the buyer's 210 « Refusée » and the seller's
+  212 « Encaissée » accepted, the seller receiving the whole life cycle (200 to 203, then 210);
+  the directory read. `docs/platform.md` says what it taught, such as where the reason of a
+  refused flow is (a 213 « Rejetée » status, not the acknowledgement).
+- `ProcessingRule` gains the four values of the norm it lacked: `B2GInt`, `B2GOutOfScope`,
+  `NotApplicable` and `Undefined`. A status or an e-reporting file is now sent as
+  `NotApplicable`, the value the norm gives flows that are not invoices, and the one SUPER PDP
+  requires for them.
+
 ## 0.4.1 (2026-12-03)
 
 Documentation, and laravel-rust 0.1.5. No change to the API.
