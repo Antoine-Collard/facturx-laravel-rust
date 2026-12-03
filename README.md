@@ -48,6 +48,7 @@ sent through your plateforme agréée (AFNOR XP Z12-013), with e-reporting and l
   - [Errors](#errors)
 - [What is checked](#what-is-checked)
 - [Standards and compliance](#standards-and-compliance)
+  - [Check it yourself](#check-it-yourself)
 - [Feature flags](#feature-flags)
 - [For coding agents](#for-coding-agents)
 - [Testing](#testing)
@@ -398,6 +399,22 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   and ran on the sandbox of SUPER PDP, a registered plateforme agréée: an invoice sent, accepted,
   received and read back by the buyer, its refusal (210) and collection (212) statuses accepted,
   and the directory read ([docs/platform.md](docs/platform.md#tested-on-a-real-platform)).
+
+### Check it yourself
+
+- **Every release carries its proof.** Each version is published by GitHub Actions from its tag,
+  and only once every document it issues has passed the validators above. The
+  [release](https://github.com/Antoine-Collard/facturx-laravel-rust/releases/latest) attaches
+  `validation-reports-vX.Y.Z.zip`: every PDF, XML, e-reporting file and status validated, the
+  report of each validator on each of them, and a `SUMMARY.md`.
+- **Every commit runs them again**:
+  [CI runs](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml),
+  Mustang, FR CTC and Saxon-HE included.
+- **What crates.io serves is that commit**: the crate is published through crates.io's trusted
+  publishing, from the tagged commit and no one's machine
+  ([workflow](https://github.com/Antoine-Collard/facturx-laravel-rust/blob/main/.github/workflows/release.yml)).
+- **Run them yourself** with `.github/validation-reports.sh <directory>` from a clone: it needs
+  `einvoice-validate`, Java 21, Mustang and Saxon-HE, as the workflow installs them.
 
 ## Feature flags
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.3 (2026-12-03)
+
+Every release published from its tag, with its validation reports. No change to the API.
+
+- `.github/workflows/release.yml`: a `vX.Y.Z` tag validates every document the package issues
+  (Mustang, the FR CTC rule sets, Saxon-HE against einvoice-validator), publishes on crates.io
+  through trusted publishing (no token stored), and creates the GitHub release with
+  `validation-reports-vX.Y.Z.zip`: every file validated and every validator's report on it.
+- `.github/validation-reports.sh` writes those reports, and runs from a clone too.
+- The README says how to check all of it yourself; CONTRIBUTING.md how to release.
+
 ## 0.4.2 (2026-12-03)
 
 The platform client, run on a real plateforme agréée.

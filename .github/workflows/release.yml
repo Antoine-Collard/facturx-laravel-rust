@@ -1,0 +1,87 @@
+name: Release
+
+# Pushing a tag `vX.Y.Z` whose version is the one in Cargo.toml validates everything the package
+# issues, then publishes it on crates.io with a token crates.io issues for this run only (trusted
+# publishing: no secret is stored in the repository), then creates the GitHub release with the
+# validation reports attached.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      EINVOICE_VALIDATOR_CACHE: ${{ github.workspace }}/target/einvoice
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: The tag is the version of Cargo.toml
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import sys,json; print(json.load(sys.stdin)["packages"][0]["version"])')
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, Cargo.toml $version"; exit 1; }
+      - run: cargo install einvoice-cli --version 0.4.0 --locked
+      - run: einvoice-validate rules fetch fr-ctc
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Validators, checked against the SHA-256 they publish
+        run: |
+          for artifact in net.sf.saxon:Saxon-HE:12.10 org.xmlresolver:xmlresolver:5.3.3; do
+            mvn -B -q dependency:get -Dartifact=$artifact -Dtransitive=false
+          done
+          mkdir -p jars
+          cp ~/.m2/repository/net/sf/saxon/Saxon-HE/12.10/Saxon-HE-12.10.jar jars/
+          cp ~/.m2/repository/org/xmlresolver/xmlresolver/5.3.3/xmlresolver-5.3.3.jar jars/
+          curl -sSL -o mustang.jar https://github.com/ZUGFeRD/mustangproject/releases/download/core-2.26.0/Mustang-CLI-2.26.0.jar
+          sha256sum -c - <<'EOF'
+          b571af282f25d7301059f788b9a149aab8b5cdc14ef3d212dc5425d3dcbb9a97  jars/Saxon-HE-12.10.jar
+          1fe4d5b92f708dcdb82dbce12919e0171e6b5ca62c6dca6220483625098feb5f  jars/xmlresolver-5.3.3.jar
+          42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736  mustang.jar
+          EOF
+      - name: Validate every document the package issues
+        run: bash .github/validation-reports.sh validation-reports
+      - name: Bundle the reports
+        run: zip -qr "validation-reports-$GITHUB_REF_NAME.zip" validation-reports
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-reports
+          path: validation-reports-${{ github.ref_name }}.zip
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    # The environment crates.io trusts; GitHub lets only `v*` tags deploy to it.
+    environment: crates-io
+    # crates.io and the GitHub release: the job asks GitHub for an OIDC token, which crates.io
+    # trades for a token valid for this run only.
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: validation-reports
+      - name: GitHub release, with the notes of CHANGELOG.md and the validation reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          # The title is the first sentence of the version's summary line.
+          summary=$(sed -n '/./{p;q}' notes.md)
+          summary=${summary%%. *}
+          gh release create "$GITHUB_REF_NAME" --title "$version: ${summary%.}" --notes-file notes.md \
+            "validation-reports-$GITHUB_REF_NAME.zip"
