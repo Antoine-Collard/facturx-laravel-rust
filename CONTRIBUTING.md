@@ -30,3 +30,17 @@ java -jar Mustang-CLI-2.26.0.jar --action validate --source target/conformance/b
 - A legal rule in the code names its source: the EN 16931 rule (`BR-…`), the French rule
   (`BR-FR-…`) or the article of law. No rule from memory.
 - Comments say why, never what the code already says.
+
+## Releasing
+
+1. Set the version in `Cargo.toml` and the first line of `docs/llms.txt`, and write its section in
+   `CHANGELOG.md` (`## X.Y.Z (date)`, then a one-line summary): the release takes its title and
+   notes from there.
+2. Merge to `main` once CI is green.
+3. Push the tag: `git tag -a vX.Y.Z -m X.Y.Z && git push origin vX.Y.Z`.
+
+`.github/workflows/release.yml` then validates every document the package issues
+(`.github/validation-reports.sh`), publishes on crates.io through trusted publishing (environment
+`crates-io`, which only `v*` tags may deploy to; no token is stored anywhere), and creates the
+GitHub release with the validation reports attached. A failing validator stops it before
+anything is published.

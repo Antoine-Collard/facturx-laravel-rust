@@ -48,6 +48,7 @@ envoyées par votre plateforme agréée (AFNOR XP Z12-013), avec l'e-reporting e
   - [Erreurs](#erreurs)
 - [Ce qui est vérifié](#ce-qui-est-vérifié)
 - [Normes et conformité](#normes-et-conformité)
+  - [Vérifiez vous-même](#vérifiez-vous-même)
 - [Features Cargo](#features-cargo)
 - [Pour les agents de code](#pour-les-agents-de-code)
 - [Tests](#tests)
@@ -401,6 +402,22 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   facture envoyée, acceptée, reçue et relue par l'acheteur, ses statuts de refus (210) et
   d'encaissement (212) acceptés, et l'annuaire lu
   ([docs/platform.md](docs/platform.md#tested-on-a-real-platform)).
+
+### Vérifiez vous-même
+
+- **Chaque version porte sa preuve.** Chaque version est publiée par GitHub Actions depuis son tag,
+  et seulement une fois que tous les documents qu'elle émet ont passé les validateurs ci-dessus.
+  La [release](https://github.com/Antoine-Collard/facturx-laravel-rust/releases/latest) joint
+  `validation-reports-vX.Y.Z.zip` : chaque PDF, XML, fichier d'e-reporting et statut validé, le
+  rapport de chaque validateur sur chacun, et un `SUMMARY.md`.
+- **Chaque commit les repasse** :
+  [exécutions de la CI](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml),
+  Mustang, FR CTC et Saxon-HE compris.
+- **Ce que sert crates.io, c'est ce commit** : le paquet est publié par la publication de
+  confiance de crates.io, depuis le commit tagué et non depuis la machine de quelqu'un
+  ([workflow](https://github.com/Antoine-Collard/facturx-laravel-rust/blob/main/.github/workflows/release.yml)).
+- **Lancez-les vous-même** avec `.github/validation-reports.sh <dossier>` depuis un clone : il faut
+  `einvoice-validate`, Java 21, Mustang et Saxon-HE, comme le workflow les installe.
 
 ## Features Cargo
 
