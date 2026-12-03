@@ -132,7 +132,7 @@ impl FacturX {
         let mut invoice = invoice.clone();
         invoice.tidy();
 
-        let mentions = mentions::mentions(&self.settings, &invoice);
+        let mentions = mentions::mentions(&self.settings, &invoice, &seller.name);
         let model = mapping::build(&seller, &self.settings, &invoice, &mentions)?;
         let origin = french::Origin::Issued {
             business_customer: invoice.customer.business,

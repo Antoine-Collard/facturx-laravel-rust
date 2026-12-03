@@ -58,6 +58,14 @@ pub struct Invoice {
     /// How the customer pays: a SEPA transfer to `FACTURX_IBAN` when absent.
     #[serde(default)]
     pub payment: Option<Payment>,
+    /// Self-billing: the customer issues the invoice in the name and on behalf of the seller,
+    /// under a billing mandate.
+    #[serde(default)]
+    pub self_billed: bool,
+    /// The third party that issues the invoice in the name and on behalf of the seller, under a
+    /// billing mandate: a marketplace, a distributor, an accountant.
+    #[serde(default)]
+    pub issued_by: Option<String>,
     /// The date of the sale or service, and the delivery address when it differs from billing.
     #[serde(default)]
     pub delivery: Option<Delivery>,
@@ -92,6 +100,11 @@ pub struct Invoice {
     /// ISO 4217 code; `EUR` by default.
     #[serde(default = "euro")]
     pub currency: String,
+    /// For an invoice in another currency: units of that currency for one euro, the last rate the
+    /// European Central Bank published on the day the VAT is due (CGI, art. 266, 1 bis). The VAT
+    /// total is converted with it into euros (BT-111).
+    #[serde(default, deserialize_with = "crate::decimal::deserialize_option")]
+    pub exchange_rate: Option<Decimal>,
 }
 
 fn euro() -> String {
@@ -115,6 +128,8 @@ impl Invoice {
             contract: None,
             period: None,
             payment: None,
+            self_billed: false,
+            issued_by: None,
             delivery: None,
             exemption: None,
             paid: None,
@@ -126,6 +141,7 @@ impl Invoice {
             notes: Vec::new(),
             coded_notes: Vec::new(),
             currency: euro(),
+            exchange_rate: None,
         }
     }
 
@@ -249,10 +265,39 @@ impl Invoice {
         self
     }
 
-    /// Sets the ISO 4217 currency code, `EUR` by default.
+    /// Self-billing (*autofacturation*): the customer issues this invoice in the seller's name,
+    /// under a billing mandate signed before the first one. The service's seller is then the
+    /// supplier, and the customer the company that issues it. The document takes the
+    /// self-billed type codes (389, 261, 500) and states « Autofacturation ».
+    #[must_use]
+    pub fn self_billed(mut self) -> Self {
+        self.self_billed = true;
+        self
+    }
+
+    /// A third party issues this invoice in the seller's name and on its behalf, under a billing
+    /// mandate: the invoice says « Facture établie par … au nom et pour le compte de … ».
+    #[must_use]
+    pub fn issued_by(mut self, third_party: impl Into<String>) -> Self {
+        self.issued_by = Some(third_party.into());
+        self
+    }
+
+    /// Sets the ISO 4217 currency code, `EUR` by default. An invoice in another currency also
+    /// gives [`exchange_rate`](Self::exchange_rate).
     #[must_use]
     pub fn currency(mut self, currency: impl Into<String>) -> Self {
         self.currency = currency.into();
+        self
+    }
+
+    /// For an invoice in another currency than the euro: the units of that currency for one euro,
+    /// as the European Central Bank publishes its reference rates (`1.0823` for the US dollar), the
+    /// last one published on the day the VAT is due (CGI, art. 266, 1 bis). The invoice then gives
+    /// its VAT total in euros too (BT-6, BT-111), as the French flow requires (BR-FR-CO-12).
+    #[must_use]
+    pub fn exchange_rate(mut self, units_per_euro: Decimal) -> Self {
+        self.exchange_rate = Some(units_per_euro);
         self
     }
 
@@ -665,6 +710,16 @@ pub enum Payment {
         #[serde(default)]
         last_digits: Option<String>,
     },
+    /// Paid already through a payment intermediary, such as a marketplace, which collected it from
+    /// the customer and pays the seller back: it is the invoice's payee (BG-10), and the
+    /// invoice is paid in full (code `57`).
+    Intermediary {
+        /// Its name (BT-59).
+        name: String,
+        /// Its SIREN (BT-61), when it has one.
+        #[serde(default)]
+        siren: Option<String>,
+    },
 }
 
 impl Payment {
@@ -688,6 +743,16 @@ impl Payment {
     pub fn card_ending(last_digits: impl Into<String>) -> Self {
         Self::Card {
             last_digits: Some(last_digits.into()),
+        }
+    }
+
+    /// Paid already through `name`, a marketplace or another payment intermediary, which has
+    /// the SIREN `siren` when it is a French company.
+    #[must_use]
+    pub fn intermediary(name: impl Into<String>, siren: Option<&str>) -> Self {
+        Self::Intermediary {
+            name: name.into(),
+            siren: siren.map(str::to_owned),
         }
     }
 }

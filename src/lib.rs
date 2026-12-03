@@ -5,8 +5,9 @@
 //! (profile EN 16931 only). French rules are checked before anything is issued: SIREN/SIRET, VAT
 //! number, mandatory mentions, VAT franchise (art. 293 B), reverse charge. Also credit notes (avoirs),
 //! deposit invoices (acomptes), discounts, gap-free numbering in your database, archive and mail of
-//! the PDF, and inspection of invoices you receive. It produces and checks invoices; it does not
-//! transmit them to a plateforme agréée.
+//! the PDF, and inspection of invoices you receive. It talks to your plateforme agréée through the
+//! AFNOR XP Z12-013 API ([`platform`]), and writes e-reporting files ([`ereporting`]) and
+//! life-cycle statuses ([`status`]).
 //!
 //! The pages of the package are in its `docs/` folder, which `laravel facturx:docs` prints (index:
 //! `docs/llms.txt`); `laravel facturx:skill` installs a skill for coding agents. Every task below is
@@ -64,6 +65,20 @@
 //! the customer's mandate (with `FACTURX_SEPA_CREDITOR_ID`), or [`Payment::card_ending`], a bank
 //! card; a SEPA transfer to `FACTURX_IBAN` otherwise.
 //!
+//! # Marketplaces and billing mandates
+//!
+//! [`Payment::intermediary`] names the marketplace that collected the payment as payee (BG-10);
+//! [`Invoice::issued_by`] states the third party that issues under a billing mandate;
+//! [`Invoice::self_billed`] makes a self-billed invoice (types 389, 261, 500, « Autofacturation »).
+//!
+//! # Plateforme agréée, e-reporting, statuses
+//!
+//! [`platform::Platform`] sends invoices, statuses and reports, follows their acknowledgement,
+//! collects what you receive and reads the e-invoicing directory (`FACTURX_PLATFORM_*`).
+//! [`ereporting::TransactionsReport`] and [`ereporting::PaymentsReport`] write flux 10: B2C sales
+//! per day, international invoices and their payments. [`status::Status`] writes the CDAR
+//! statuses: 212 Encaissée, 210 Refusée and the optional ones.
+//!
 //! # Number invoices without gaps
 //!
 //! `FacturX::next_number`, with the `database` feature: `F-2026-00042`, in the transaction that saves
@@ -99,7 +114,10 @@
 //! `FACTURX_VAT_FRANCHISE`, `FACTURX_VAT_FRANCHISE_MENTION`, `FACTURX_VAT_ON_DEBITS`,
 //! `FACTURX_LATE_PENALTIES`, `FACTURX_EARLY_PAYMENT_DISCOUNT`, `FACTURX_TEMPLATE`,
 //! `FACTURX_PREFIX`, `FACTURX_CREDIT_NOTE_PREFIX`, `FACTURX_DEPOSIT_PREFIX`, `FACTURX_DISK` and
-//! `FACTURX_DIRECTORY`. Their defaults and meaning are in `docs/setup.md` (`laravel facturx:docs`
+//! `FACTURX_DIRECTORY`; for the platform, `FACTURX_PLATFORM_FLOW_URL`,
+//! `FACTURX_PLATFORM_DIRECTORY_URL`, `FACTURX_PLATFORM_TOKEN` (or `FACTURX_PLATFORM_TOKEN_URL`,
+//! `FACTURX_PLATFORM_CLIENT_ID`, `FACTURX_PLATFORM_CLIENT_SECRET`),
+//! `FACTURX_PLATFORM_ORGANIZATION_ID` and `FACTURX_PLATFORM_ID`. Their defaults and meaning are in `docs/setup.md` (`laravel facturx:docs`
 //! prints where the pages are).
 //!
 //! # Test with `FacturX::fake()`
@@ -109,7 +127,8 @@
 //!
 //! # What it does not do
 //!
-//! Transmit invoices to a plateforme agréée, or produce the MINIMUM, BASIC and EXTENDED profiles.
+//! Produce the MINIMUM, BASIC and EXTENDED profiles, or talk to a platform that has only its own
+//! API.
 //!
 //! The invoice model and the rules are [`en16931`]'s and [`en16931_formats`]'s, re-exported for
 //! anything this crate does not wrap.
@@ -118,6 +137,7 @@ mod commands;
 mod config;
 mod date;
 mod decimal;
+pub mod ereporting;
 mod error;
 mod format;
 pub mod french;
@@ -127,9 +147,11 @@ mod mentions;
 mod model;
 #[cfg(feature = "database")]
 mod numbering;
+pub mod platform;
 mod provider;
 mod service;
 mod skill;
+pub mod status;
 mod template;
 pub mod view;
 

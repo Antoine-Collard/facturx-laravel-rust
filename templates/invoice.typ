@@ -119,6 +119,7 @@
     ..f.totals.discounts.map(d => (d.label, d.amount)).flatten(),
     [Total HT], f.totals.net,
     [Total TVA], f.totals.vat,
+    ..if f.totals.vat_in_euros != "" { ([TVA en euros], f.totals.vat_in_euros) },
     [Total TTC], f.totals.gross,
     ..f.totals.deductions.map(d => (d.label, d.amount)).flatten(),
     grid.cell(colspan: 2, line(length: 100%, stroke: 0.7pt)),

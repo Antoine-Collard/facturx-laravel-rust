@@ -8,7 +8,7 @@ pub(crate) const NAME: &str = "factur-x-invoicing";
 
 /// Every file of the installed skill, relative to its folder. The references are the package's docs
 /// pages themselves, so the skill and `docs/` cannot say different things.
-const FILES: [(&str, &str); 13] = [
+const FILES: [(&str, &str); 18] = [
     (
         "SKILL.md",
         include_str!("../skills/factur-x-invoicing/SKILL.md"),
@@ -39,6 +39,26 @@ const FILES: [(&str, &str); 13] = [
     (
         "references/archive-and-mail.md",
         include_str!("../docs/archive-and-mail.md"),
+    ),
+    (
+        "references/subscriptions.md",
+        include_str!("../docs/subscriptions.md"),
+    ),
+    (
+        "references/marketplaces.md",
+        include_str!("../docs/marketplaces.md"),
+    ),
+    (
+        "references/platform.md",
+        include_str!("../docs/platform.md"),
+    ),
+    (
+        "references/ereporting.md",
+        include_str!("../docs/ereporting.md"),
+    ),
+    (
+        "references/statuses.md",
+        include_str!("../docs/statuses.md"),
     ),
     ("references/receive.md", include_str!("../docs/receive.md")),
     ("references/testing.md", include_str!("../docs/testing.md")),
@@ -79,6 +99,7 @@ pub(crate) fn install(base: &Path, force: bool) -> laravel::Result<PathBuf> {
 fn rewrite_links(page: &str, crate_dir: &Path) -> String {
     let dir = crate_dir.display().to_string();
     page.replace("`examples/", &format!("`{dir}/examples/"))
+        .replace("`tests/", &format!("`{dir}/tests/"))
         .replace("`CHANGELOG.md", &format!("`{dir}/CHANGELOG.md"))
 }
 
@@ -110,6 +131,19 @@ mod tests {
             rewritten,
             "Runnable: `/crates/facturx-laravel-rust-0.1.0/examples/issue.rs`. See `testing.md` and `/crates/facturx-laravel-rust-0.1.0/CHANGELOG.md`."
         );
+    }
+
+    #[test]
+    fn every_docs_page_is_installed() {
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs");
+        for entry in std::fs::read_dir(docs).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let installed = format!("references/{name}");
+            assert!(
+                FILES.iter().any(|(relative, _)| *relative == installed),
+                "docs/{name} is not in the skill"
+            );
+        }
     }
 
     #[test]

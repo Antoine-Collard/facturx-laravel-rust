@@ -171,6 +171,59 @@ async fn the_container_holds_the_rules_and_check_official_runs_them() {
 }
 
 #[test]
+fn an_e_reporting_file_and_a_status_pass_their_rules() {
+    use facturx_laravel_rust::ereporting::{Declarant, Sender, TransactionsReport};
+    use facturx_laravel_rust::status::Status;
+
+    let Some(rules) = rules() else { return };
+    let facturx = common::facturx();
+    let mut sale = common::invoice();
+    sale.customer = common::person();
+    let mut report = TransactionsReport::new(
+        Declarant::seller(common::SELLER_SIREN, "Atelier Exemple SAS"),
+        Sender::new("0042", "Plateforme Exemple"),
+        common::date("2026-12-01"),
+        common::date("2026-12-10"),
+    )
+    .created_at(common::date("2026-12-11"), 0);
+    report
+        .invoice(facturx.prepare(&sale).unwrap().invoice())
+        .unwrap();
+    let flux10 = rules.check(report.xml().unwrap().as_bytes());
+    let flux10 = report_of(&flux10);
+    assert_eq!(flux10.rule_set, "fr-ctc-flux10");
+    assert!(flux10.findings.is_empty(), "{flux10:?}");
+
+    let invoice = facturx.prepare(&common::invoice()).unwrap();
+    let status = Status::collected(invoice.invoice(), common::date("2026-12-20"))
+        .unwrap()
+        .platform("0042")
+        .created_at(common::date("2026-12-20"), 0);
+    let cdar = rules.check(status.xml().unwrap().as_bytes());
+    let cdar = report_of(&cdar);
+    assert_eq!(cdar.rule_set, "fr-ctc-cdar");
+    assert!(
+        cdar.findings.is_empty() && cdar.schema_errors.is_empty(),
+        "{cdar:?}"
+    );
+
+    // The rules do refuse: a status without its amounts.
+    let broken = status
+        .xml()
+        .unwrap()
+        .replace("<ram:TypeCode>MEN</ram:TypeCode>", "");
+    let broken = rules.check(broken.as_bytes());
+    assert!(
+        report_of(&broken).findings.iter().any(|f| f.fatal),
+        "{broken:?}"
+    );
+}
+
+fn report_of(official: &Official) -> &OfficialReport {
+    report(Some(official))
+}
+
+#[test]
 fn a_missing_cache_names_the_command_that_fills_it() {
     let empty = std::env::temp_dir().join(format!("facturx-no-rules-{}", std::process::id()));
     let error = OfficialRules::load_from(&empty).unwrap_err();

@@ -92,7 +92,21 @@ overseas collectivities (Saint-Martin, Saint-Barthélemy, Saint-Pierre-et-Miquel
 Polynesia, Wallis-et-Futuna, New Caledonia) are outside the flow too: give their country code and
 treat their businesses as foreign ones.
 
-Invoices are in euros: another currency is refused (`FR-CURRENCY`), since the French flow then wants
-the VAT total converted to euros, which this package does not compute.
+## Another currency
+
+An invoice may be in another currency, as long as the VAT is determined in euros (BOFiP,
+BOI-TVA-DECLA-30-20-20-10, § 380). Give the rate with the currency: the units of that currency for
+one euro, the last rate the European Central Bank published on the day the VAT is due (CGI,
+art. 266, 1 bis).
+
+```rust
+let invoice = invoice.currency("USD").exchange_rate(dec!(1.0823));
+```
+
+The amounts stay in dollars; the XML adds the accounting currency EUR (BT-6) and the VAT total in
+euros (BT-111), the VAT divided by the rate and rounded to the cent, as the French flow requires
+(BR-FR-CO-12), and the PDF prints it under the totals. Without the rate the invoice is refused
+(`FX-EXCHANGE-RATE`); a received invoice in another currency without them is reported
+(`FR-CURRENCY`).
 
 Runnable: `examples/vat_regimes.rs`.

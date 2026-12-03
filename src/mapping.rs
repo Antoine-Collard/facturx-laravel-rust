@@ -18,7 +18,7 @@ use crate::error::Error;
 use crate::format::{french_date, french_number};
 use crate::identifiers::{
     ADDRESS_SCHEME, FRANCHISE_CODE, SIREN_SCHEME, SIRET_SCHEME, is_blank,
-    is_valid_sepa_creditor_id, normalize,
+    is_valid_sepa_creditor_id, is_valid_siren, normalize,
 };
 use crate::mentions::{self, Mention};
 use crate::model::{
@@ -627,6 +627,41 @@ fn due_date(settings: &Settings, invoice: &Invoice) -> Result<Date, Error> {
     Ok(due)
 }
 
+/// The document type code (BT-3): its kind's, or under self-billing the self-billed twin the
+/// French flow defines (389 for 380, 261 for 381, 500 for 386).
+fn document_code(invoice: &Invoice) -> Result<&'static str, Error> {
+    let refusal = |why: &str| {
+        Err(Error::Input(format!(
+            "[FX-SELF-BILLED] Facture {} : {why}",
+            invoice.number
+        )))
+    };
+    if invoice.issued_by.as_deref().is_some_and(is_blank) {
+        return refusal("donnez le nom du tiers qui l'établit, .issued_by(nom).");
+    }
+    if !invoice.self_billed {
+        return Ok(invoice.kind.code());
+    }
+    if invoice.issued_by.is_some() {
+        return refusal(
+            "une autofacture est établie par le client lui-même : retirez .issued_by(..), ou .self_billed() si un tiers l'établit.",
+        );
+    }
+    if !invoice.customer.is_in_e_invoicing_flow() {
+        return refusal(
+            "l'autofacturation se fait entre entreprises établies en France : le client, qui l'établit, a un SIREN (Customer::business).",
+        );
+    }
+    match invoice.kind {
+        Kind::Invoice => Ok("389"),
+        Kind::CreditNote => Ok("261"),
+        Kind::Deposit => Ok("500"),
+        Kind::DepositCreditNote => refusal(
+            "un avoir sur acompte n'a pas de type autofacturé dans le flux français (503 n'a pas d'équivalent) : émettez un avoir autofacturé ordinaire, Invoice::credit_note.",
+        ),
+    }
+}
+
 /// Builds the EN 16931 invoice: lines, VAT breakdown and totals reconciled, mentions as notes.
 pub(crate) fn build(
     seller: &Seller,
@@ -645,7 +680,7 @@ pub(crate) fn build(
         &profiles::EN16931,
         invoice.number.as_str(),
         invoice.issue_date,
-        invoice.kind.code(),
+        document_code(invoice)?,
         invoice.currency.as_str(),
     );
     if invoice.is_credit_note() {
@@ -724,7 +759,43 @@ pub(crate) fn build(
         out.vat_point_date_code = Some(Code::new("3"));
     }
     complete(&mut out, seller, settings, invoice)?;
+    vat_in_euros(&mut out, invoice)?;
     Ok(out)
+}
+
+/// BT-6 and BT-111: an invoice in another currency also gives its VAT total in euros
+/// (BR-FR-CO-12), converted at the rate the European Central Bank last published on the day the
+/// VAT is due (CGI, art. 266, 1 bis).
+fn vat_in_euros(out: &mut en16931::Invoice, invoice: &Invoice) -> Result<(), Error> {
+    let foreign = !invoice.currency.trim().eq_ignore_ascii_case("EUR");
+    let refusal = |why: &str| {
+        Err(Error::Input(format!(
+            "[FX-EXCHANGE-RATE] Facture {} en {} : {why}",
+            invoice.number, invoice.currency
+        )))
+    };
+    match invoice.exchange_rate {
+        None if foreign => refusal(
+            "donnez .exchange_rate(taux), les unités de cette devise pour un euro, dernier taux publié par la Banque centrale européenne le jour où la TVA est exigible ; la facture donne alors sa TVA en euros.",
+        ),
+        Some(_) if !foreign => {
+            refusal("une facture en euros n'a pas de taux de change : retirez .exchange_rate(..).")
+        }
+        Some(rate) if rate <= Decimal::ZERO => refusal("le taux de change doit être positif."),
+        Some(rate) => {
+            let vat = out
+                .totals
+                .vat_total
+                .map_or(Decimal::ZERO, InvoiceAmount::into_decimal);
+            let euros = (vat / rate)
+                .round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
+            out.vat_accounting_currency = Some(Code::new("EUR"));
+            out.totals.vat_total_accounting =
+                Some(amount(euros, format_args!("total de TVA en euros"))?);
+            Ok(())
+        }
+        None => Ok(()),
+    }
 }
 
 /// BT-23, the billing framework of the French flow: the nature of the operations (`B` goods, `S`
@@ -834,6 +905,9 @@ fn complete(
             Some(Payment::Card { .. }) => {
                 out.payment = Some(payment_instructions(seller, invoice)?);
             }
+            Some(Payment::Intermediary { name, siren }) => {
+                paid_through(out, seller, invoice, paid_on, name, siren.as_deref())?;
+            }
             Some(Payment::DirectDebit { .. }) => return Err(nothing_to_debit(invoice)),
             _ => {}
         }
@@ -847,6 +921,9 @@ fn complete(
         if matches!(invoice.payment, Some(Payment::DirectDebit { .. })) {
             return Err(nothing_to_debit(invoice));
         }
+    }
+    if matches!(invoice.payment, Some(Payment::Intermediary { .. })) && !paid_in_full {
+        return Err(not_paid_through(invoice));
     }
     if !invoice.is_credit_note() && !paid_in_full && !nothing_due {
         let due = due_date(settings, invoice)?;
@@ -1012,5 +1089,65 @@ fn payment_instructions(seller: &Seller, invoice: &Invoice) -> Result<PaymentIns
                 ..PaymentInstructions::default()
             })
         }
+        // UNTDID 4461 code 57, standing agreement: what the seller agreed with the intermediary.
+        Payment::Intermediary { .. } => Ok(PaymentInstructions {
+            means_code: Some(Code::new("57")),
+            ..PaymentInstructions::default()
+        }),
     }
+}
+
+/// Paid through a marketplace: it is the payee, and the means is the agreement the seller has
+/// with it (annex A of XP Z12-014, case 17a).
+fn paid_through(
+    out: &mut en16931::Invoice,
+    seller: &Seller,
+    invoice: &Invoice,
+    paid_on: Date,
+    name: &str,
+    siren: Option<&str>,
+) -> Result<(), Error> {
+    out.payment_terms = Some(format!(
+        "Facture acquittée le {} via {}",
+        french_date(paid_on),
+        name.trim()
+    ));
+    out.payee = Some(payee(invoice, name, siren)?);
+    out.payment = Some(payment_instructions(seller, invoice)?);
+    Ok(())
+}
+
+fn not_paid_through(invoice: &Invoice) -> Error {
+    Error::Input(format!(
+        "[FX-PAYMENT] Facture {} : un paiement par intermédiaire (place de marché) se déclare sur une facture qu'il a déjà réglée : .paid(montant TTC) et .due(date du paiement).",
+        invoice.number
+    ))
+}
+
+/// The payment intermediary as the invoice's payee (BG-10).
+fn payee(
+    invoice: &Invoice,
+    name: &str,
+    siren: Option<&str>,
+) -> Result<en16931::invoice::Payee, Error> {
+    if is_blank(name) {
+        return Err(Error::Input(format!(
+            "[FX-PAYMENT] Facture {} : donnez le nom de l'intermédiaire de paiement, Payment::intermediary(nom, siren).",
+            invoice.number
+        )));
+    }
+    let siren = siren.map(normalize).filter(|s| !s.is_empty());
+    if let Some(siren) = siren.as_deref()
+        && !is_valid_siren(siren)
+    {
+        return Err(Error::Input(format!(
+            "[FX-PAYMENT] Facture {} : « {siren} » n'est pas un SIREN valide pour l'intermédiaire de paiement.",
+            invoice.number
+        )));
+    }
+    Ok(en16931::invoice::Payee {
+        name: Some(name.trim().to_owned()),
+        identifier: None,
+        legal_registration: siren.map(|siren| Identifier::schemed(siren, SIREN_SCHEME)),
+    })
 }

@@ -3,7 +3,8 @@
 # facturx-laravel-rust
 
 **La facturation électronique française pour [Laravel Rust](https://laravel.com/rust).**<br>
-Des factures Factur-X / ZUGFeRD en PDF/A-3, vérifiées selon EN 16931 et les règles officielles françaises avant même d'exister.
+Des factures Factur-X / ZUGFeRD en PDF/A-3, vérifiées selon EN 16931 et les règles officielles françaises avant même d'exister,<br>
+envoyées par votre plateforme agréée (AFNOR XP Z12-013), avec l'e-reporting et les statuts du cycle de vie.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Antoine-Collard/facturx-laravel-rust/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/facturx-laravel-rust?style=for-the-badge&logo=rust&color=dea584)](https://crates.io/crates/facturx-laravel-rust)
@@ -36,6 +37,9 @@ Des factures Factur-X / ZUGFeRD en PDF/A-3, vérifiées selon EN 16931 et les r�
   - [Remises](#remises)
   - [Cas de TVA](#cas-de-tva)
   - [Abonnements : période, prélèvement, carte](#abonnements--période-prélèvement-carte)
+  - [Places de marché, mandats, autofacturation](#places-de-marché-mandats-autofacturation)
+  - [Plateforme agréée](#plateforme-agréée)
+  - [E-reporting et statuts du cycle de vie](#e-reporting-et-statuts-du-cycle-de-vie)
   - [Numérotation sans trou](#numérotation-sans-trou)
   - [Archivage et envoi par mail](#archivage-et-envoi-par-mail)
   - [Factures reçues](#factures-reçues)
@@ -77,6 +81,9 @@ dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931) et
 | 🔢 **Une seule source de vérité** | Totaux et TVA calculés une fois, taux par taux, en décimales exactes : le PDF affiche les nombres du XML. |
 | 🧮 **Tous les documents** | Factures, avoirs, factures d'acompte et factures finales, remises par ligne ou sur toute la facture. |
 | 🔁 **Abonnements** | La période de facturation et le contrat, le paiement par prélèvement SEPA (mandat, identifiant créancier) ou par carte bancaire. |
+| 🏪 **Places de marché et mandats** | Payée via une place de marché (bénéficiaire BG-10), établie par un tiers sous mandat de facturation, autofacturation (389, 261, 500). Factures en toute devise, TVA en euros. |
+| 📡 **Votre plateforme agréée** | L'API AFNOR XP Z12-013 : envoyer, suivre l'acquittement, récupérer factures et statuts reçus, interroger l'annuaire. OAuth2 ou jeton. |
+| 📊 **E-reporting et statuts** | Le flux 10 (ventes B2C par jour, factures internationales, paiements) et les statuts CDAR (212 Encaissée, 210 Refusée…), conformes aux règles officielles. |
 | 🗂️ **Numérotation sans trou** | `F-2026-00042`, dans votre base, sûre sous requêtes simultanées sur MySQL, MariaDB et PostgreSQL. |
 | 📬 **Archivage et mail** | Le PDF rangé sur un disque Laravel, envoyé en français. |
 | 📥 **Factures reçues** | Factur-X, ZUGFeRD, CII ou UBL, vérifiées selon EN 16931 et les règles françaises, et selon le schématron officiel de la FNFE-MPE avec `official-rules`. |
@@ -214,6 +221,49 @@ let invoice = Invoice::new(number, date, customer)
 | aucun, ou `Payment::Transfer` | code `58`, votre IBAN | IBAN, BIC, référence à rappeler |
 | `Payment::direct_debit(mandat, iban)` | code `59`, mandat, identifiant créancier, compte | date du prélèvement, compte masqué, mandat, identifiant créancier |
 | `Payment::card_ending("4242")` | code `48`, 4 derniers chiffres | « Payée par carte bancaire ···· 4242 » |
+| `Payment::intermediary("Place SAS", Some(siren))` | code `57`, bénéficiaire BG-10 | « Facture acquittée le … via Place SAS » |
+
+### Places de marché, mandats, autofacturation
+
+[docs/marketplaces.md](docs/marketplaces.md), cas 17a, 19a et 19b de l'annexe A de XP Z12-014.
+
+```rust
+// Vendu sur une place de marché qui a encaissé : elle est le bénéficiaire.
+invoice.paid(total).due(paid_on).payment(Payment::intermediary("Place SAS", Some("333333334")));
+// Établie par un tiers en votre nom, sous mandat de facturation.
+invoice.issued_by("Place SAS"); // « Facture établie par Place SAS au nom et pour le compte de … »
+// Autofacturation : votre entreprise achète et facture pour son fournisseur, vendeur du service.
+FacturX::new(supplier, settings).pdf(&invoice.self_billed()).await?; // 389, « Autofacturation »
+```
+
+### Plateforme agréée
+
+[docs/platform.md](docs/platform.md) : l'API AFNOR XP Z12-013, configurée par
+`FACTURX_PLATFORM_*`.
+
+```rust
+let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, avec son SHA-256
+let flow = platform.flow(&sent.flow_id).await?;                   // Pending, Ok, ou Error et pourquoi
+let received = platform.search(&FlowQuery::received_invoices().updated_after(last_seen)).await?;
+let bytes = platform.download(&received[0].flow_id, DocType::Original).await?;
+let lines = platform.directory_lines("222222226", None).await?;   // où une entreprise reçoit
+```
+
+`laravel facturx:send <fichier>`, `facturx:flow <id>`, `facturx:received [--since=..] [--statuses]`.
+
+### E-reporting et statuts du cycle de vie
+
+[docs/ereporting.md](docs/ereporting.md) et [docs/statuses.md](docs/statuses.md).
+
+```rust
+let mut report = TransactionsReport::new(declarant, sender, start, end);
+report.invoice(facturx.prepare(&b2c_sale)?.invoice())?;   // cumulée dans son jour, sa catégorie, son taux
+report.invoice(facturx.prepare(&to_germany)?.invoice())?; // bloc 10.1, facture par facture
+let flux10 = report.xml()?;
+
+let collected = Status::collected(prepared.invoice(), paid_on)?.platform("0042").xml()?; // 212
+let refused = Status::refused(received, today, "TX_TVA_ERR", "Taux erroné").platform("0042"); // 210
+```
 
 ### Numérotation sans trou
 
@@ -298,7 +348,7 @@ français.
 | `FR-DUE-DATE` | Une facture avec un montant dû indique son échéance ou ses conditions de paiement (ne peut se déclencher que sur une facture reçue : une facture émise en a toujours une) |
 | `FR-FRANCHISE` | Une facture en franchise ne facture pas de TVA |
 | `FR-CREDIT-NOTE` | Un avoir cite la facture qu'il corrige et sa date |
-| `FR-CURRENCY` | Les factures sont en euros |
+| `FR-CURRENCY` | Une facture dans une autre devise donne son total de TVA en euros (BT-6, BT-111) |
 | `FR-NUMBER`, `FR-VAT-RATE`, `FR-DECIMALS`, `FR-DATE` | Le format du numéro, les taux de TVA, les décimales des quantités et des prix, les années |
 | `FR-SELLER-ADDRESS`, `FR-BUYER-ADDRESS` | Les adresses électroniques (schéma 0225, à partir du SIREN) du flux B2B français |
 
@@ -328,7 +378,13 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   Réunion, un particulier, un avoir, un acompte, un avoir sur acompte, une facture finale après un
   puis après deux acomptes, la franchise, une livraison intracommunautaire, une autoliquidation
   intra-UE, une autoliquidation française, la TVA sur les débits, une facture déjà payée, un
-  abonnement prélevé, un abonnement payé par carte.
+  abonnement prélevé, un abonnement payé par carte, une facture payée via une place de marché, une
+  facture établie sous mandat, une autofacture et un avoir autofacturé.
+- Les fichiers d'e-reporting (flux 10) et les statuts (CDAR) passent les jeux FR CTC 1.4.0.04
+  `fr-ctc-flux10` et `fr-ctc-cdar` (qui vérifie aussi le XSD CDAR D22B) sans aucune anomalie, en CI ;
+  les fichiers du flux 10 passent aussi le XSD de la DGFiP (spécifications externes v3.2).
+- Le client de plateforme suit l'OpenAPI de XP Z12-013 (annexes A et B, v1.3.0) ; il est testé
+  contre une plateforme simulée d'après elle.
 
 ## Features Cargo
 
@@ -369,8 +425,10 @@ cargo run --example demo --all-features   # écrit un PDF et un PNG d'exemple da
 
 ## Périmètre
 
-Il produit et vérifie les factures ; il ne les transmet pas à une plateforme agréée. Hors périmètre :
-la transmission par une *plateforme agréée*, et les profils MINIMUM, BASIC et EXTENDED.
+Il produit, vérifie et envoie factures, e-reporting et statuts. Hors périmètre : les profils
+MINIMUM, BASIC et EXTENDED (ni affactureur, ni plusieurs bénéficiaires, ni tiers facturant
+structuré), et les plateformes qui n'ont que leur propre API. La liste complète est dans
+[docs/setup.md](docs/setup.md).
 
 ## Licence
 

@@ -3,6 +3,7 @@ use laravel::config::Section;
 use crate::error::Error;
 use crate::identifiers::is_blank;
 use crate::model::{Address, Prefixes, Seller, Settings};
+use crate::platform::{Credentials, Platform};
 
 /// The `facturx` configuration, read from the environment.
 ///
@@ -78,6 +79,28 @@ pub struct FacturXConfig {
     pub disk: String,
     #[env("FACTURX_DIRECTORY", default = "factures")]
     pub directory: String,
+    /// The platform's Flow Service (AFNOR XP Z12-013), without `/v1`.
+    #[env("FACTURX_PLATFORM_FLOW_URL")]
+    pub platform_flow_url: Option<String>,
+    /// The platform's Directory Service, without `/v1`.
+    #[env("FACTURX_PLATFORM_DIRECTORY_URL")]
+    pub platform_directory_url: Option<String>,
+    /// A bearer token the platform issued; or the three client variables below.
+    #[env("FACTURX_PLATFORM_TOKEN")]
+    pub platform_token: Option<String>,
+    #[env("FACTURX_PLATFORM_TOKEN_URL")]
+    pub platform_token_url: Option<String>,
+    #[env("FACTURX_PLATFORM_CLIENT_ID")]
+    pub platform_client_id: Option<String>,
+    #[env("FACTURX_PLATFORM_CLIENT_SECRET")]
+    pub platform_client_secret: Option<String>,
+    /// The organization acted for, when a service provider holds the platform account.
+    #[env("FACTURX_PLATFORM_ORGANIZATION_ID")]
+    pub platform_organization_id: Option<String>,
+    /// The platform's registration number (four digits), which e-reporting files and life-cycle
+    /// statuses name as their sender.
+    #[env("FACTURX_PLATFORM_ID")]
+    pub platform_id: Option<String>,
 }
 
 impl FacturXConfig {
@@ -130,6 +153,49 @@ impl FacturXConfig {
             bic: self.bic.clone(),
             sepa_creditor_id: self.sepa_creditor_id.clone(),
         })
+    }
+
+    /// The application's *plateforme agréée*.
+    ///
+    /// # Errors
+    ///
+    /// `FX-PLATFORM-CONFIG` naming what is missing: the Flow Service URL, or credentials (a token,
+    /// or a token URL with a client id and secret).
+    pub fn platform(&self) -> Result<Platform, Error> {
+        let set = |value: &Option<String>| value.clone().filter(|v| !is_blank(v));
+        let missing = |what: &str| {
+            Error::Platform(format!(
+                "[FX-PLATFORM-CONFIG] La plateforme agréée n'est pas configurée : renseignez {what} dans .env (voir docs/platform.md)."
+            ))
+        };
+        let flow_url =
+            set(&self.platform_flow_url).ok_or_else(|| missing("FACTURX_PLATFORM_FLOW_URL"))?;
+        let credentials = match (
+            set(&self.platform_token),
+            set(&self.platform_token_url),
+            set(&self.platform_client_id),
+            set(&self.platform_client_secret),
+        ) {
+            (Some(token), ..) => Credentials::Token(token),
+            (None, Some(token_url), Some(id), Some(secret)) => Credentials::Client {
+                token_url,
+                id,
+                secret,
+            },
+            _ => {
+                return Err(missing(
+                    "FACTURX_PLATFORM_TOKEN, ou FACTURX_PLATFORM_TOKEN_URL, FACTURX_PLATFORM_CLIENT_ID et FACTURX_PLATFORM_CLIENT_SECRET",
+                ));
+            }
+        };
+        let mut platform = Platform::new(flow_url, credentials);
+        if let Some(url) = set(&self.platform_directory_url) {
+            platform = platform.with_directory(url);
+        }
+        if let Some(id) = set(&self.platform_organization_id) {
+            platform = platform.for_organization(id);
+        }
+        Ok(platform)
     }
 
     /// The payment terms, VAT regime and template.
@@ -207,7 +273,34 @@ mod tests {
             deposit_prefix: "FA".to_owned(),
             disk: "local".to_owned(),
             directory: "factures".to_owned(),
+            platform_flow_url: None,
+            platform_directory_url: None,
+            platform_token: None,
+            platform_token_url: None,
+            platform_client_id: None,
+            platform_client_secret: None,
+            platform_organization_id: None,
+            platform_id: None,
         }
+    }
+
+    #[test]
+    fn the_platform_needs_its_url_and_credentials() {
+        let mut config = unset();
+        let error = config.platform().unwrap_err().to_string();
+        assert!(error.contains("FACTURX_PLATFORM_FLOW_URL"), "{error}");
+
+        config.platform_flow_url = Some("https://pa.example/flow-service".to_owned());
+        let error = config.platform().unwrap_err().to_string();
+        assert!(error.contains("FACTURX_PLATFORM_TOKEN"), "{error}");
+
+        config.platform_token_url = Some("https://pa.example/token".to_owned());
+        config.platform_client_id = Some("app".to_owned());
+        config.platform_client_secret = Some("secret".to_owned());
+        assert!(config.platform().is_ok());
+        config.platform_client_secret = None;
+        config.platform_token = Some("jwt".to_owned());
+        assert!(config.platform().is_ok());
     }
 
     #[test]

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.4.0 (2026-12-03)
+
+The plateforme agréée, e-reporting, life-cycle statuses, marketplaces and foreign currencies.
+
+- `platform::Platform`: the application's plateforme agréée through the AFNOR XP Z12-013 API
+  (OpenAPI annexes A and B, v1.3.0). `send` a Factur-X PDF, CII, UBL, CDAR status or e-reporting
+  file (multipart, with its SHA-256), `flow` for its acknowledgement, `search` with every cursor
+  followed (`FlowQuery::received_invoices`, `received_statuses`, `tracking_id`,
+  `updated_after`), `download`, `directory_lines`, `subscribe` and `unsubscribe` webhooks. A
+  bearer token, or an OAuth2 client whose token is kept until it expires. Configured by the new
+  `FACTURX_PLATFORM_*` variables and registered in the container; commands `facturx:send`,
+  `facturx:flow` and `facturx:received`.
+- `ereporting::TransactionsReport` and `ereporting::PaymentsReport`: e-reporting flux 10 (DGFiP
+  external specifications v3.2). B2C sales summed per day, currency, category and rate (`TLB1`,
+  `TPS1`, `TNT1`, `TMA1`), international invoices one by one (block 10.1), payments of both per
+  rate, corrective reports.
+- `status::Status`: life-cycle statuses as CDAR D22B messages: 212 Encaissée (amount per rate),
+  210 Refusée (reason and comment), and 204 to 209 and 211.
+- `OfficialRules::check` runs the FR CTC rule sets `fr-ctc-flux10` and `fr-ctc-cdar` on a report or a
+  status.
+- `Payment::intermediary(name, siren)`: an invoice paid through a marketplace, payee BG-10, code
+  `57`. `Invoice::issued_by(..)`: issued by a third party under a billing mandate.
+  `Invoice::self_billed()`: self-billing, types 389, 261 and 500, « Autofacturation ».
+- `Invoice::exchange_rate(..)`: an invoice in another currency than the euro, with its VAT total
+  in euros (BT-6, BT-111), printed.
+- CI validates the reports and statuses of `examples/reporting.rs` with the official rules, and
+  four new conformance cases (marketplace, mandate, self-billed invoice and credit note) with
+  Mustang and FR CTC, with no finding.
+- New pages `platform.md`, `ereporting.md`, `statuses.md`, `marketplaces.md`; the skill installs
+  them, and `subscriptions.md`, which it missed.
+- New codes `FX-PLATFORM`, `FX-PLATFORM-CONFIG`, `FX-PLATFORM-AUTH`, `FX-PLATFORM-SYNTAX`,
+  `FX-PLATFORM-READ`, `FX-REPORT-*`, `FX-STATUS-*`, `FX-SELF-BILLED`, `FX-EXCHANGE-RATE`; new
+  `Error::Platform` and `Error::Report` variants.
+- Breaking: `Invoice` gains public fields (`self_billed`, `issued_by`, `exchange_rate`),
+  `FacturXConfig` the platform's, and `Payment` and `Error` new variants.
+
 ## 0.3.0 (2026-12-03)
 
 Subscriptions, and the official French rules checked against the reference engine.

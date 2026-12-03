@@ -14,12 +14,13 @@ use serde::Serialize;
 use crate::format::{french_date, french_number, money, percent};
 use crate::identifiers::{group_digits, masked_account, normalize};
 use crate::mentions::Mention;
-use crate::model::{Address, Invoice, Line, Payment, Seller};
+use crate::model::{Address, Invoice, Kind, Line, Payment, Seller};
 
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct View {
-    /// `Facture`, `Avoir` or `Facture d'acompte`.
+    /// `Facture`, `Avoir`, `Facture d'acompte`, `Avoir sur acompte`; under self-billing
+    /// `Autofacture`, `Avoir autofacturé` or `Acompte autofacturé`.
     pub title: String,
     pub number: String,
     /// `dd/mm/yyyy`.
@@ -111,6 +112,9 @@ pub struct TotalsView {
     /// Before VAT.
     pub net: String,
     pub vat: String,
+    /// On an invoice in another currency, the VAT total in euros and the rate:
+    /// `18,48 € (1 € = 1,0823 USD)`; empty otherwise.
+    pub vat_in_euros: String,
     pub gross: String,
     /// In all; empty when nothing was.
     pub paid: String,
@@ -225,6 +229,8 @@ fn payment(seller: &Seller, invoice: &Invoice, model: &en16931::Invoice) -> Vec<
                     .map(|id| format!("Identifiant créancier SEPA {}", normalize(id))),
             );
         }
+        // The payment terms already say through whom.
+        Some(Payment::Intermediary { .. }) => {}
         Some(Payment::Card { last_digits }) => {
             let verb = if crate::mapping::is_paid_in_full(invoice, model) {
                 "Payée"
@@ -366,6 +372,14 @@ fn totals_view(invoice: &Invoice, model: &en16931::Invoice) -> TotalsView {
                 .map_or(Decimal::ZERO, en16931::InvoiceAmount::into_decimal),
             currency,
         ),
+        vat_in_euros: match (totals.vat_total_accounting, invoice.exchange_rate) {
+            (Some(euros), Some(rate)) => format!(
+                "{} (1\u{a0}€ = {} {currency})",
+                money(euros.into_decimal(), "EUR"),
+                french_number(rate, 0)
+            ),
+            _ => String::new(),
+        },
         gross: money(totals.gross_total.into_decimal(), currency),
         paid: totals
             .paid
@@ -399,7 +413,16 @@ pub(crate) fn build(
     };
 
     View {
-        title: invoice.kind.title().to_owned(),
+        title: if invoice.self_billed {
+            match invoice.kind {
+                Kind::CreditNote => "Avoir autofacturé",
+                Kind::Deposit => "Acompte autofacturé",
+                _ => "Autofacture",
+            }
+        } else {
+            invoice.kind.title()
+        }
+        .to_owned(),
         number: invoice.number.clone(),
         date: french_date(invoice.issue_date),
         due_date: due_date.map_or_default(french_date),

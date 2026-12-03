@@ -34,7 +34,76 @@ fn cases() -> Vec<Case> {
     cases.extend(deposit_cases());
     cases.extend(vat_regime_cases());
     cases.extend(subscription_cases());
+    cases.extend(marketplace_cases());
+    cases.push((
+        // In US dollars, its VAT also in euros at the ECB's rate (BR-FR-CO-12).
+        "foreign-currency",
+        support::facturx(),
+        Invoice::new("F-2026-00701", support::today(), support::globex())
+            .nature(Nature::Services)
+            .line(Line::new("Audit", dec!(1), dec!(1000), dec!(20)))
+            .currency("USD")
+            .exchange_rate(dec!(1.0823)),
+    ));
     cases
+}
+
+/// Sold on a marketplace that collected the payment, issued by a third party under a billing
+/// mandate, and self-billed by the customer for its supplier.
+fn marketplace_cases() -> Vec<Case> {
+    let today = support::today();
+    let service = |number: &str| {
+        Invoice::new(number, today, support::globex())
+            .nature(Nature::Services)
+            .line(Line::new(
+                "Prestation de conseil",
+                dec!(1),
+                dec!(1000),
+                dec!(20),
+            ))
+    };
+    vec![
+        (
+            "marketplace-paid",
+            support::facturx(),
+            service("F-2026-00601")
+                .paid(dec!(1200))
+                .due(today)
+                .payment(Payment::intermediary(
+                    "Place Exemple SAS",
+                    Some("333333334"),
+                )),
+        ),
+        (
+            "billing-mandate",
+            support::facturx(),
+            service("MP-2026-00001").issued_by("Place Exemple SAS"),
+        ),
+        (
+            "self-billed",
+            support::facturx(),
+            service("AF-2026-00001").self_billed(),
+        ),
+        (
+            "self-billed-credit-note",
+            support::facturx(),
+            Invoice::credit_note(
+                "AA-2026-00001",
+                today,
+                support::globex(),
+                "AF-2026-00001",
+                today,
+            )
+            .nature(Nature::Services)
+            .line(Line::new(
+                "Remise sur prestation",
+                dec!(1),
+                dec!(100),
+                dec!(20),
+            ))
+            .self_billed(),
+        ),
+    ]
 }
 
 /// A month of subscription under a contract: collected by SEPA direct debit, or paid by card.

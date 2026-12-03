@@ -12,7 +12,7 @@ use crate::error::Error;
 use crate::french;
 
 /// The rule sets of the FNFE-MPE package this crate picks from, in the order of [`RuleSet`].
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 9] = [
     "fr-ctc-factur-x-en16931",
     "fr-ctc-factur-x-extended",
     "fr-ctc-factur-x-basic-wl",
@@ -20,6 +20,8 @@ const NAMES: [&str; 7] = [
     "fr-ctc-cii-extended-ctc-fr",
     "fr-ctc-ubl-en16931",
     "fr-ctc-ubl-extended-ctc-fr",
+    "fr-ctc-flux10",
+    "fr-ctc-cdar",
 ];
 
 /// The family `einvoice-validator` downloads them with.
@@ -155,20 +157,28 @@ impl OfficialRules {
         inspection
     }
 
-    fn run(&self, bytes: &[u8]) -> Official {
-        let in_pdf = pdf::is_pdf(bytes);
-        let xml = if in_pdf {
-            match pdf::extract(bytes) {
-                Ok(embedded) => embedded.xml.data,
-                Err(e) => return Official::Failed(format!("le PDF ne livre pas de XML : {e}.")),
-            }
+    /// Runs the official rules on an e-reporting file
+    /// ([`ereporting`](crate::ereporting), rule set `fr-ctc-flux10`) or a life-cycle status
+    /// ([`status`](crate::status), rule set `fr-ctc-cdar`), as a platform will before taking it.
+    ///
+    /// The rules of flux 10 are its schematron only: the order of its elements, which the
+    /// `DGFiP`'s XSD sets, is not checked there.
+    #[must_use]
+    pub fn check(&self, xml: &[u8]) -> Official {
+        let head = String::from_utf8_lossy(&xml[..xml.len().min(4096)]);
+        let rule_set = if head.contains("<Report>") || head.contains("<Report ") {
+            RuleSet::Flux10
+        } else if head.contains("CrossDomainAcknowledgementAndResponse") {
+            RuleSet::Cdar
         } else {
-            bytes.to_vec()
+            return Official::Failed(
+                "le document n'est ni un fichier d'e-reporting ni un statut CDAR.".to_owned(),
+            );
         };
-        let Some(syntax) = Syntax::detect(&xml) else {
-            return Official::Failed("le document n'est ni du CII ni de l'UBL.".to_owned());
-        };
-        let rule_set = RuleSet::pick(in_pdf, syntax, &specification(&xml));
+        self.validate(rule_set, xml.to_vec())
+    }
+
+    fn validate(&self, rule_set: RuleSet, xml: Vec<u8>) -> Official {
         let validator = match self.validator(rule_set) {
             Ok(validator) => validator,
             Err(e) => return Official::Failed(format!("{e}")),
@@ -183,6 +193,23 @@ impl OfficialRules {
             Err(e) => Official::Failed(format!("{e}.")),
         }
     }
+
+    fn run(&self, bytes: &[u8]) -> Official {
+        let in_pdf = pdf::is_pdf(bytes);
+        let xml = if in_pdf {
+            match pdf::extract(bytes) {
+                Ok(embedded) => embedded.xml.data,
+                Err(e) => return Official::Failed(format!("le PDF ne livre pas de XML : {e}.")),
+            }
+        } else {
+            bytes.to_vec()
+        };
+        let Some(syntax) = Syntax::detect(&xml) else {
+            return Official::Failed("le document n'est ni du CII ni de l'UBL.".to_owned());
+        };
+        let rule_set = RuleSet::pick(in_pdf, syntax, &specification(&xml));
+        self.validate(rule_set, xml)
+    }
 }
 
 /// A rule set of [`NAMES`].
@@ -195,6 +222,8 @@ enum RuleSet {
     CiiExtended,
     UblEn16931,
     UblExtended,
+    Flux10,
+    Cdar,
 }
 
 impl RuleSet {

@@ -33,6 +33,8 @@ impl ServiceProvider for FacturXServiceProvider {
             let config = app.config().section::<FacturXConfig>();
             Ok(FacturX::from_config(config).with_resources(app.config().app.resource_path("pdf")))
         });
+        // The plateforme agréée, built on first injection from the FACTURX_PLATFORM_* variables.
+        app.singleton(async |app| Ok(app.config().section::<FacturXConfig>().platform()?));
         // Loaded on first injection, from the cache that `laravel facturx:rules` fills.
         #[cfg(feature = "official-rules")]
         app.singleton(async |_| Ok(crate::OfficialRules::load()?));
