@@ -158,6 +158,50 @@ pub fn french_vat_problem(vat: &str, siren: Option<&str>) -> Option<&'static str
     (vat_number(tail).as_deref() != Some(vat.as_str())).then_some("a une clé invalide")
 }
 
+/// Whether `id` is a SEPA creditor identifier (ICS) with a valid check: the country code, two
+/// check digits, a three-character business code that the check skips, then the national
+/// identifier. The check digits are computed as an IBAN's, over the national identifier followed by
+/// the country code and `00` (EPC262-08). `FR72ZZZ123456`, `DE98ZZZ09999999999`.
+#[must_use]
+pub fn is_valid_sepa_creditor_id(id: &str) -> bool {
+    let id = normalize(id);
+    if !(8..=35).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let (country, check, national) = (&id[..2], &id[2..4], &id[7..]);
+    if !country.chars().all(|c| c.is_ascii_uppercase()) {
+        return false;
+    }
+    let Ok(check) = check.parse::<u32>() else {
+        return false;
+    };
+    // A letter counts as two digits, A = 10 … Z = 35; every character is alphanumeric here.
+    let remainder = national
+        .chars()
+        .chain(country.chars())
+        .chain("00".chars())
+        .filter_map(|c| c.to_digit(36))
+        .fold(0u32, |remainder, value| {
+            let shift = if value < 10 { 10 } else { 100 };
+            (remainder * shift + value) % 97
+        });
+    98 - remainder == check
+}
+
+/// A SEPA account printed for the customer: the last four characters only, `···· 0189`.
+pub(crate) fn masked_account(iban: &str) -> String {
+    let iban = normalize(iban);
+    let tail: String = iban
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    format!("···· {tail}")
+}
+
 /// A SIREN or SIRET the way it is printed: `111 111 118` or `111 111 118 00019`.
 pub(crate) fn group_digits(id: &str) -> String {
     let id = normalize(id);
@@ -193,6 +237,34 @@ mod tests {
         assert!(is_valid_siret("111 111 118 00019"));
         assert!(!is_valid_siret("11111111800075"));
         assert!(!is_valid_siret("111111118"));
+    }
+
+    #[test]
+    fn a_sepa_creditor_id_is_checked_like_an_iban_without_its_business_code() {
+        // The Bundesbank's test identifier, and a French one.
+        assert!(is_valid_sepa_creditor_id("DE98ZZZ09999999999"));
+        assert!(is_valid_sepa_creditor_id("FR72ZZZ123456"));
+        assert!(is_valid_sepa_creditor_id("fr72 zzz 123456"));
+        // The business code is not part of the check.
+        assert!(is_valid_sepa_creditor_id("FR72ABC123456"));
+        assert!(
+            !is_valid_sepa_creditor_id("DE97ZZZ09999999999"),
+            "wrong check"
+        );
+        assert!(!is_valid_sepa_creditor_id("FR72ZZZ123457"));
+        assert!(
+            !is_valid_sepa_creditor_id("FR72ZZZ"),
+            "no national identifier"
+        );
+        assert!(!is_valid_sepa_creditor_id("12345678901"));
+    }
+
+    #[test]
+    fn an_account_is_printed_masked() {
+        assert_eq!(
+            masked_account("FR76 3000 6000 0112 3456 7890 189"),
+            "···· 0189"
+        );
     }
 
     #[test]

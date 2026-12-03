@@ -10,7 +10,9 @@ mod party;
 mod settings;
 
 pub(crate) use invoice::cibs_start;
-pub use invoice::{CodedNote, Corrects, Delivery, DepositPaid, Exemption, Invoice, Kind, Nature};
+pub use invoice::{
+    CodedNote, Corrects, Delivery, DepositPaid, Exemption, Invoice, Kind, Nature, Payment, Period,
+};
 pub use line::{Discount, Line};
 pub use party::{Address, Customer, Seller};
 pub use settings::{

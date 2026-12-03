@@ -35,6 +35,7 @@ Factur-X / ZUGFeRD PDF/A-3 invoices, checked against EN 16931 and the official F
   - [Credit notes and deposits](#credit-notes-and-deposits)
   - [Discounts](#discounts)
   - [VAT cases](#vat-cases)
+  - [Subscriptions: period, direct debit, card](#subscriptions-period-direct-debit-card)
   - [Gap-free numbering](#gap-free-numbering)
   - [Archive and mail](#archive-and-mail)
   - [Received invoices](#received-invoices)
@@ -75,6 +76,7 @@ and on [`en16931`](https://crates.io/crates/en16931) and
 | 🔎 **Checked before it exists** | SIREN, SIRET and French VAT numbers, the French `FR-*` rules, then EN 16931. A refused invoice answers 422 with `?`. |
 | 🔢 **One source of truth** | Totals and VAT computed once, per rate, in fixed-point decimals: the PDF prints the numbers the XML carries. |
 | 🧮 **Every document type** | Invoices, credit notes (avoirs), deposit invoices (acomptes) and final invoices, discounts per line or per invoice. |
+| 🔁 **Subscriptions** | The invoicing period and the contract, payment by SEPA direct debit (mandate, creditor identifier) or bank card. |
 | 🗂️ **Gap-free numbering** | `F-2026-00042`, in your database, safe under concurrent requests on MySQL, MariaDB and PostgreSQL. |
 | 📬 **Archive and mail** | File the PDF on a Laravel disk, send it in French. |
 | 📥 **Received invoices** | Factur-X, ZUGFeRD, CII or UBL, checked against EN 16931 and the French rules, and against the official FNFE-MPE schematron with `official-rules`. |
@@ -87,6 +89,7 @@ and on [`en16931`](https://crates.io/crates/en16931) and
 
 ```shell
 cargo add facturx-laravel-rust             # features: `pdf` (default), `database`, `official-rules`
+# then, to collect by direct debit: FACTURX_SEPA_CREDITOR_ID in .env (docs/subscriptions.md)
 cargo add rust_decimal --features macros   # the dec! macro of the examples
 ```
 
@@ -192,6 +195,26 @@ invoice.discount(Discount::percent(dec!(5)).reason("Remise partenaire")) // whol
 
 A line at 0 % outside the franchise needs a reason: the crate refuses it otherwise.
 
+### Subscriptions: period, direct debit, card
+
+[docs/subscriptions.md](docs/subscriptions.md)
+
+```rust
+let invoice = Invoice::new(number, date, customer)
+    .nature(Nature::Services)
+    .line(Line::new("Abonnement Pro, décembre", dec!(1), dec!(49), dec!(20)))
+    .contract("ABO-0007")                       // BT-12
+    .period(first_of_month, last_of_month)           // BG-14, printed « Période »
+    .payment(Payment::direct_debit("MANDAT-0007", customer_iban)); // FACTURX_SEPA_CREDITOR_ID
+// or, charged at checkout: .paid(total).due(charged_on).payment(Payment::card_ending("4242"))
+```
+
+| Payment | XML | Printed |
+|---|---|---|
+| none, or `Payment::Transfer` | code `58`, your IBAN | IBAN, BIC, reference to quote |
+| `Payment::direct_debit(mandate, iban)` | code `59`, mandate, creditor identifier, account | debit date, account masked, mandate, creditor identifier |
+| `Payment::card_ending("4242")` | code `48`, last four digits | « Payée par carte bancaire ···· 4242 » |
+
 ### Gap-free numbering
 
 [docs/numbering.md](docs/numbering.md), feature `database`: take the number in the transaction
@@ -244,6 +267,10 @@ laravel facturx:check --official facture.pdf
 let inspection = OfficialRules::load()?.inspect(&bytes); // or inject OfficialRules
 ```
 
+The FNFE-MPE publishes these rules as XSLT compiled for Saxon. CI runs them with Saxon-HE and with
+`einvoice-validator` on the conformance invoices and on variants broken one French rule at a time,
+and requires the same findings from both, rule by rule.
+
 ### Layout
 
 [docs/issue.md](docs/issue.md): `laravel facturx:template` copies the Typst template to
@@ -294,11 +321,13 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   |---|---|
   | [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 | veraPDF (PDF/A-3b), the Factur-X 1.09.2 schematron, BR-FR Flux 2 v1.3.0 |
   | [einvoice-validator](https://crates.io/crates/einvoice-validator) 0.4.0 | The version in force since October 2026: the FNFE-MPE schematron FR CTC 1.4.0.04 (rule sets `fr-ctc-factur-x-en16931` and `fr-ctc-cii-en16931`) |
+  | [Saxon-HE](https://www.saxonica.com/) 12.10 | The same FR CTC stylesheets, run by the engine they are compiled for: its findings must equal einvoice-validator's, on these invoices and on variants of them broken one French rule at a time |
 
   The cases: the demo invoice above, goods with delivery, mixed goods and services, Réunion, a
   private customer, a credit note, a deposit, a credit note on a deposit, a final invoice after one and
   after two deposits, the franchise, an intra-community supply, an EU reverse charge, a French
-  reverse charge, VAT on debits, an invoice paid in full.
+  reverse charge, VAT on debits, an invoice paid in full, a subscription collected by direct debit,
+  a subscription paid by card.
 
 ## Feature flags
 

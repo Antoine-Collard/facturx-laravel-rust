@@ -5,8 +5,8 @@ use laravel::foundation::ServiceProvider;
 
 use crate::config::FacturXConfig;
 use crate::identifiers::{
-    MAX_REFERENCE_LENGTH, address_problem, has_reference_characters, is_blank, is_valid_siren,
-    is_valid_siret,
+    MAX_REFERENCE_LENGTH, address_problem, has_reference_characters, is_blank,
+    is_valid_sepa_creditor_id, is_valid_siren, is_valid_siret,
 };
 use crate::service::FacturX;
 
@@ -65,6 +65,15 @@ impl ServiceProvider for FacturXServiceProvider {
                 "[FX-BOOT-IBAN] FACTURX_IBAN « {v} » n'est pas un IBAN valide (clé de contrôle fausse). Corrigez-le dans .env."
             )
         })?;
+        check(
+            config.sepa_creditor_id.as_deref(),
+            is_valid_sepa_creditor_id,
+            |v| {
+                format!(
+                    "[FX-BOOT-CREDITOR-ID] FACTURX_SEPA_CREDITOR_ID « {v} » n'est pas un identifiant créancier SEPA valide (FR72ZZZ123456 : pays, clé de contrôle, code activité, identifiant). Corrigez-le dans .env, tel que votre banque l'a attribué, ou retirez-le."
+                )
+            },
+        )?;
         let siren = config.seller_siren.as_deref().filter(|s| !is_blank(s));
         check(
             config.seller_electronic_address.as_deref(),

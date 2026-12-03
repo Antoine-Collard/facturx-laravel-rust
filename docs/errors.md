@@ -19,7 +19,7 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-BLANK` | The customer's name or a line's description is blank | Fill it in |
 | `FX-TEXT` | A text holds a control character XML cannot carry | Remove it |
 | `FX-CUSTOMER-EMAIL` | A customer outside the e-invoicing directory (private person, business abroad, in French Guiana or Mayotte) has no e-mail, which the invoice must carry as its electronic address (BT-49, BR-FR-12) | Add `.email(..)` to the customer |
-| `FX-KIND` | The document carries what its kind cannot: `paid` or `due_date` on a credit note, `corrects` on an invoice | Remove it; correct an invoice with a credit note |
+| `FX-KIND` | The document carries what its kind cannot: `paid`, `due_date` or `payment` on a credit note, `corrects` on an invoice | Remove it; correct an invoice with a credit note |
 | `FX-NUMBER` | A decimal in JSON is not a number | Write `12.5` or `"12.5"`, with a point, no space or symbol |
 | `FX-DATE` | An optional date in JSON is not a date | Write it `YYYY-MM-DD`, or leave it empty |
 | `FX-NOTE-SUBJECT` | A coded note has no code, a code the package writes itself (`AAB`, `PMD`, `PMT`, `BAR`), or the code of another coded note | Use `.early_payment_discount(..)` or `FACTURX_LATE_PENALTIES`, or join the texts of one code in one note |
@@ -49,6 +49,12 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-DUE-DATE-RANGE` | The computed due date is out of range | Check the issue date and `FACTURX_PAYMENT_DAYS` |
 | `FX-DUE-DATE-LIMIT` | A French business customer would pay later than the law allows: 60 days after the invoice, or 45 days end of month (Code de commerce, art. L441-10) | Shorten `.due(..)` or `FACTURX_PAYMENT_DAYS`, or add `.derogatory_payment_term()` when a sector derogation (art. L441-11) applies and the contract states it |
 | `FX-IBAN` | The IBAN is invalid | Fix `FACTURX_IBAN`, or the `Seller::iban` field when the service is built in code |
+| `FX-PERIOD` | The period ends before it starts | Fix `.period(start, end)` |
+| `FX-PAYMENT` | A transfer is asked for without the seller's account, or a direct debit on an invoice with nothing left to pay | Set `FACTURX_IBAN`; remove the direct debit, or `paid` |
+| `FX-CREDITOR-ID` | A direct debit without a valid SEPA creditor identifier for the seller | Set `FACTURX_SEPA_CREDITOR_ID`, as the bank assigned it |
+| `FX-MANDATE` | A direct debit without its mandate reference | Give the mandate the customer signed: `Payment::direct_debit(mandate, iban)` |
+| `FX-DEBTOR-IBAN` | The account to debit is not a valid IBAN | Give the IBAN of the customer's mandate |
+| `FX-CARD` | The card is not given by its last four digits | Give `Payment::card_ending("4242")`, never the full number |
 
 ## Configuration and boot
 
@@ -58,6 +64,7 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-BOOT-SIREN` | `FACTURX_SELLER_SIREN` has a wrong check digit | Fix it in `.env` |
 | `FX-BOOT-SIRET` | `FACTURX_SELLER_SIRET` is wrong or not of that SIREN | Fix it in `.env` |
 | `FX-BOOT-IBAN` | `FACTURX_IBAN` has a wrong checksum | Fix it in `.env` |
+| `FX-BOOT-CREDITOR-ID` | `FACTURX_SEPA_CREDITOR_ID` is not a SEPA creditor identifier with a valid check | Fix it in `.env`, as the bank assigned it, or remove it |
 | `FX-BOOT-ADDRESS` | `FACTURX_SELLER_ELECTRONIC_ADDRESS` is neither the SIREN nor the SIREN followed by `_` (`SIREN_SUFFIXE`…), or has a forbidden character | Fix it in `.env`, or remove it to use the SIREN |
 | `FX-BOOT-PREFIX` | A `FACTURX_*_PREFIX` has more than 24 characters, or one outside letters, digits and `+ - _ /` | Fix it in `.env` |
 | `FX-TEMPLATE-ROOT` | A custom template is set but `resources/pdf` is unknown | Call `FacturX::with_resources(path)`, or reset `FACTURX_TEMPLATE` |

@@ -42,9 +42,9 @@ the invoice as `FacturX::inspect` does, then runs the official rules when the se
 in France; the findings land in `inspection.official`.
 
 ```toml
-facturx-laravel-rust = { version = "0.2", features = ["official-rules"] }
+facturx-laravel-rust = { version = "0.3", features = ["official-rules"] }
 # an application that only receives invoices needs no PDF rendering:
-facturx-laravel-rust = { version = "0.2", default-features = false, features = ["official-rules"] }
+facturx-laravel-rust = { version = "0.3", default-features = false, features = ["official-rules"] }
 ```
 
 The FNFE-MPE does not allow its rules to be redistributed, so they are downloaded once, from
@@ -85,6 +85,12 @@ let accepted = inspection.is_acceptable(); // EN 16931, the FR-* rules and the o
 - Preparing a rule set takes about a quarter of a second, on its first use; checking an invoice
   then takes a few milliseconds. Load the rules once: inject `OfficialRules`, which the provider
   registers as a singleton.
+- How far to trust them: the FNFE-MPE publishes its rules as XSLT compiled for Saxon. The CI runs
+  them with Saxon-HE 12.10 and with `einvoice-validator` on the invoices of the conformance cases
+  and on variants of them broken one French rule at a time, and requires the same findings from
+  both, rule by rule and location by location (`.github/differential.py`).
+- What they do not check: that the PDF itself is a valid PDF/A-3. Run veraPDF for that, when it
+  matters to you.
 - Licences: `einvoice-validator` is MIT and embeds the UBL 2.1 and UN/CEFACT CII D16B schemas, under
   their own terms (OASIS, UN/CEFACT, W3C); the downloaded rules stay under the FNFE-MPE's terms.
 

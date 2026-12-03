@@ -57,6 +57,13 @@
 //! [`Exemption::reverse_charge`], [`Exemption::eu_reverse_charge`],
 //! [`Exemption::intra_community`] and [`Exemption::export`] for lines at 0 %.
 //!
+//! # Subscriptions
+//!
+//! [`Invoice::period`] states the period an invoice covers (BG-14) and [`Invoice::contract`] the
+//! contract (BT-12). [`Invoice::payment`] takes [`Payment::direct_debit`], a SEPA direct debit under
+//! the customer's mandate (with `FACTURX_SEPA_CREDITOR_ID`), or [`Payment::card_ending`], a bank
+//! card; a SEPA transfer to `FACTURX_IBAN` otherwise.
+//!
 //! # Number invoices without gaps
 //!
 //! `FacturX::next_number`, with the `database` feature: `F-2026-00042`, in the transaction that saves
@@ -87,7 +94,8 @@
 //!
 //! Optional: `FACTURX_SELLER_SIRET`, `FACTURX_SELLER_LEGAL_FORM`, `FACTURX_SELLER_REGISTRATION`,
 //! `FACTURX_SELLER_ELECTRONIC_ADDRESS`, `FACTURX_SELLER_EMAIL`, `FACTURX_SELLER_PHONE`,
-//! `FACTURX_SELLER_COUNTRY`, `FACTURX_IBAN`, `FACTURX_BIC`, `FACTURX_PAYMENT_DAYS`,
+//! `FACTURX_SELLER_COUNTRY`, `FACTURX_IBAN`, `FACTURX_BIC`, `FACTURX_SEPA_CREDITOR_ID`,
+//! `FACTURX_PAYMENT_DAYS`,
 //! `FACTURX_VAT_FRANCHISE`, `FACTURX_VAT_FRANCHISE_MENTION`, `FACTURX_VAT_ON_DEBITS`,
 //! `FACTURX_LATE_PENALTIES`, `FACTURX_EARLY_PAYMENT_DISCOUNT`, `FACTURX_TEMPLATE`,
 //! `FACTURX_PREFIX`, `FACTURX_CREDIT_NOTE_PREFIX`, `FACTURX_DEPOSIT_PREFIX`, `FACTURX_DISK` and
@@ -131,7 +139,7 @@ pub use error::Error;
 pub use model::{
     Address, CodedNote, Corrects, Customer, DEFAULT_EARLY_PAYMENT_DISCOUNT, DEFAULT_LATE_PENALTIES,
     DEFAULT_TEMPLATE, DEFAULT_VAT_FRANCHISE_MENTION, Delivery, DepositPaid, Discount, Exemption,
-    Invoice, Kind, Line, Nature, Prefixes, Seller, Settings,
+    Invoice, Kind, Line, Nature, Payment, Period, Prefixes, Seller, Settings,
 };
 pub use provider::FacturXServiceProvider;
 #[cfg(feature = "pdf")]

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 (2026-12-03)
+
+Subscriptions, and the official French rules checked against the reference engine.
+
+- `Invoice::period(start, end)`: the invoicing period (BG-14), printed in place of the date of
+  service. `Invoice::contract(..)`: the contract reference (BT-12).
+- `Invoice::payment(..)` with `Payment::direct_debit(mandate, debtor_iban)`, a SEPA direct debit
+  (code `59`, mandate BT-89, creditor identifier BT-90 from the new `FACTURX_SEPA_CREDITOR_ID`,
+  account debited BT-91, printed masked), and `Payment::card()` or `Payment::card_ending("4242")`
+  (code `48`, BT-87), charged or to charge. `Payment::Transfer` remains the default.
+- New codes `FX-PERIOD`, `FX-PAYMENT`, `FX-CREDITOR-ID`, `FX-MANDATE`, `FX-DEBTOR-IBAN`, `FX-CARD`
+  and `FX-BOOT-CREDITOR-ID`; `FR-DATE` covers the period; `FX-KIND` refuses a payment on a credit
+  note. A new page, `docs/subscriptions.md`.
+- Two conformance cases, a subscription collected by direct debit and one paid by card, validated
+  in CI by Mustang and FR CTC 1.4.0.04 with no finding.
+- CI runs the FR CTC 1.4.0.04 stylesheets with Saxon-HE 12.10 and with `einvoice-validator`, which
+  `OfficialRules` uses, on the conformance invoices and on variants broken one French rule at a
+  time, and requires the same findings from both (`.github/differential.py`).
+- `examples/conformance.rs` also writes the XML of each case to `target/conformance/xml`.
+- Breaking: `Invoice` and `Seller` gain public fields (`contract`, `period`, `payment`,
+  `sepa_creditor_id`); code that builds them field by field adds them, or uses
+  `..Default::default()` on `Seller`.
+
 ## 0.2.1 (2026-12-03)
 
 Documentation only, no code change.

@@ -1258,6 +1258,7 @@ fn the_view_keeps_the_keys_that_published_templates_read() {
     assert_eq!(
         keys(&view),
         [
+            "contract",
             "corrects",
             "customer",
             "date",
@@ -1271,6 +1272,7 @@ fn the_view_keeps_the_keys_that_published_templates_read() {
             "number",
             "paid_in_full",
             "payment",
+            "period",
             "purchase_order",
             "seller",
             "title",

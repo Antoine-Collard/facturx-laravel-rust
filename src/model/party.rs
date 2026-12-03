@@ -114,6 +114,10 @@ pub struct Seller {
     pub iban: Option<String>,
     #[serde(default)]
     pub bic: Option<String>,
+    /// The SEPA creditor identifier (ICS, BT-90), `FR72ZZZ123456`: needed to invoice by direct
+    /// debit.
+    #[serde(default)]
+    pub sepa_creditor_id: Option<String>,
 }
 
 impl Seller {
@@ -129,6 +133,7 @@ impl Seller {
             &mut self.phone,
             &mut self.iban,
             &mut self.bic,
+            &mut self.sepa_creditor_id,
         ] {
             tidy(field);
         }

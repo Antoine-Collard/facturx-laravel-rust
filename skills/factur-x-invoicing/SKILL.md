@@ -1,6 +1,6 @@
 ---
 name: factur-x-invoicing
-description: Use this when a Laravel Rust application has to issue French e-invoices (factures électroniques) as Factur-X PDF/A-3, with avoirs, acomptes, gap-free numbering and French VAT cases, or has to check a received invoice, or when an error code starting with FX- or FR- needs fixing. It documents the facturx-laravel-rust crate.
+description: Use this when a Laravel Rust application has to issue French e-invoices (factures électroniques) as Factur-X PDF/A-3, with avoirs, acomptes, subscriptions paid by SEPA direct debit or card, gap-free numbering and French VAT cases, or has to check a received invoice, or when an error code starting with FX- or FR- needs fixing. It documents the facturx-laravel-rust crate.
 ---
 
 # Factur-X invoicing with facturx-laravel-rust
@@ -18,6 +18,7 @@ Read the page of the task in `references/`; the index is `references/llms.txt`. 
 | Avoir (credit note), acompte (deposit) and the final invoice | `references/credit-notes-and-deposits.md` |
 | Discounts on a line or the whole invoice | `references/discounts.md` |
 | Franchise art. 293 B, reverse charge, intra-community, export, VAT on debits | `references/vat-regimes.md` |
+| Subscriptions: invoicing period, contract, SEPA direct debit, bank card | `references/subscriptions.md` |
 | Gap-free numbers | `references/numbering.md` |
 | Archive and mail the PDF | `references/archive-and-mail.md` |
 | Check a received invoice | `references/receive.md` |

@@ -12,9 +12,9 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 
 use crate::format::{french_date, french_number, money, percent};
-use crate::identifiers::group_digits;
+use crate::identifiers::{group_digits, masked_account, normalize};
 use crate::mentions::Mention;
-use crate::model::{Address, Invoice, Line, Seller};
+use crate::model::{Address, Invoice, Line, Payment, Seller};
 
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
@@ -38,6 +38,10 @@ pub struct View {
     /// What that date is: `Livraison`, `Prestation`, `Livraison / prestation` or `Acompte versé le`.
     pub delivery_label: String,
     pub purchase_order: String,
+    /// The contract the invoice is issued under.
+    pub contract: String,
+    /// The period the invoice covers: `du 01/12/2026 au 31/12/2026`.
+    pub period: String,
     /// On a credit note, the invoice it corrects.
     pub corrects: String,
     pub lines: Vec<LineView>,
@@ -197,13 +201,48 @@ fn customer_view(invoice: &Invoice) -> PartyView {
     }
 }
 
-/// Payment terms, then the account to pay to and the reference to quote.
+/// Payment terms, then how to pay: the account and the reference to quote for a transfer, the
+/// account debited and the mandate for a direct debit, the card.
 fn payment(seller: &Seller, invoice: &Invoice, model: &en16931::Invoice) -> Vec<String> {
     let mut payment: Vec<String> = model.payment_terms.iter().cloned().collect();
-    if let Some(iban) = seller.iban.as_ref().filter(|_| model.payment.is_some()) {
-        payment.push(format!("IBAN {iban}"));
-        payment.extend(seller.bic.as_ref().map(|bic| format!("BIC {bic}")));
-        payment.push(format!("Référence à rappeler : {}", invoice.number));
+    if model.payment.is_none() {
+        return payment;
+    }
+    match &invoice.payment {
+        Some(Payment::DirectDebit {
+            mandate,
+            debtor_iban,
+        }) => {
+            payment.push(format!(
+                "Prélèvement SEPA sur le compte {}",
+                masked_account(debtor_iban)
+            ));
+            payment.push(format!("Mandat {}", mandate.trim()));
+            payment.extend(
+                seller
+                    .sepa_creditor_id
+                    .as_deref()
+                    .map(|id| format!("Identifiant créancier SEPA {}", normalize(id))),
+            );
+        }
+        Some(Payment::Card { last_digits }) => {
+            let verb = if crate::mapping::is_paid_in_full(invoice, model) {
+                "Payée"
+            } else {
+                "Paiement"
+            };
+            payment.push(match last_digits {
+                Some(digits) => format!("{verb} par carte bancaire ···· {digits}"),
+                None => format!("{verb} par carte bancaire"),
+            });
+        }
+        _ => {
+            if let Some(iban) = &seller.iban {
+                payment.push(format!("IBAN {iban}"));
+                payment.extend(seller.bic.as_ref().map(|bic| format!("BIC {bic}")));
+                payment.push(format!("Référence à rappeler : {}", invoice.number));
+            }
+        }
     }
     payment
 }
@@ -371,8 +410,11 @@ pub(crate) fn build(
             .and_then(|d| d.address.as_ref())
             .map_or_default(Address::lines),
         // A credit note on a deposit names the deposit invoice and its date already: no service
-        // date to print.
-        delivery_date: if invoice.kind == crate::model::Kind::DepositCreditNote {
+        // date to print. An invoice for a period states the period instead, unless a date of
+        // service is given.
+        delivery_date: if invoice.kind == crate::model::Kind::DepositCreditNote
+            || (invoice.period.is_some() && delivery.and_then(|d| d.date).is_none())
+        {
             String::new()
         } else {
             crate::mapping::delivery_date(invoice).map_or_default(french_date)
@@ -384,6 +426,10 @@ pub(crate) fn build(
         }
         .to_owned(),
         purchase_order: invoice.purchase_order.clone().unwrap_or_default(),
+        contract: invoice.contract.clone().unwrap_or_default(),
+        period: invoice
+            .period
+            .map_or_default(|p| format!("du {} au {}", french_date(p.start), french_date(p.end))),
         corrects: invoice
             .corrects
             .as_ref()
