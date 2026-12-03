@@ -5,11 +5,12 @@
 [![docs.rs](https://img.shields.io/docsrs/facturx-laravel-rust)](https://docs.rs/facturx-laravel-rust)
 [![MIT](https://img.shields.io/crates/l/facturx-laravel-rust.svg)](LICENSE.md)
 
-French e-invoicing (facture électronique) for Laravel Rust: it issues Factur-X (ZUGFeRD-compatible) PDF/A-3 invoices that carry
-the EN 16931 XML (profile EN 16931 only), after checking them against EN 16931 and the French rules.
+French e-invoicing (facture électronique) for Laravel Rust: it issues Factur-X (ZUGFeRD-compatible) PDF/A-3 e-invoices for
+France that carry the EN 16931 XML (profile EN 16931 only), after checking them against EN 16931 and the French rules.
 It also handles credit notes (avoirs), deposit invoices (acomptes), discounts, gap-free numbering,
-archive and mail of the PDF, and inspection of received invoices. It produces and checks invoices; it
-does not transmit them to a plateforme agréée.
+archive and mail of the PDF, and validation of received e-invoices, against the official French
+schematron with the feature `official-rules`. It produces and checks invoices; it does not transmit
+them to a plateforme agréée.
 
 Use it in a [Laravel Rust](https://laravel.com/rust) (`laravel-rust`) application that issues invoices to French
 customers. To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
@@ -22,7 +23,7 @@ mail) is in French.
 ## Install
 
 ```shell
-cargo add facturx-laravel-rust             # features: `pdf` (default), `database` for numbering
+cargo add facturx-laravel-rust             # features: `pdf` (default), `database`, `official-rules`
 cargo add rust_decimal --features macros   # the dec! macro of the examples
 ```
 
@@ -79,7 +80,8 @@ What you get from that one call:
 - **One source of truth.** Totals and VAT are computed once, per rate, in fixed-point decimals; the PDF
   prints the same numbers the XML carries.
 - **A clean template, zero setup.** The bundled Typst template renders in-process, without Chrome.
-- **Received invoices checked too.** Factur-X, ZUGFeRD, CII or UBL, with French rules on top.
+- **Received invoices checked too.** Factur-X, ZUGFeRD, CII or UBL, with French rules on top, and
+  with feature `official-rules` the official BR-FR schematron of the French flow, in pure Rust.
 
 ## Tasks
 
@@ -153,6 +155,9 @@ or `laravel facturx:check storage/inbox/facture.pdf`.
 let inspection = FacturX::inspect(&bytes);
 println!("{inspection}"); // the EN 16931 report, then the French findings with their codes
 let acceptable = inspection.is_acceptable();
+
+// feature `official-rules`, after `laravel facturx:rules`: the FNFE-MPE schematron FR CTC too
+let inspection = OfficialRules::load()?.inspect(&bytes);
 ```
 
 **Change the layout** ([docs/issue.md](docs/issue.md)): `laravel facturx:template` copies the Typst
@@ -182,9 +187,10 @@ them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer i
   the electronic addresses (scheme 0225, from the SIREN) of the French B2B flow
 
 These are this crate's own checks, not the full "BR-FR" schematron of the French flow (published by
-the FNFE-MPE with the XP Z12-012 standard). What you issue is also validated against a version of
-that schematron in CI (below). A received invoice is checked with the `FR-*` rules only: when it
-must meet every rule of the French flow, run the current schematron on it too.
+the FNFE-MPE with the XP Z12-012 standard). What you issue is also validated against that schematron
+in CI (below). `FacturX::inspect` checks a received invoice with the `FR-*` rules only; with the
+feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.4.0.04 on it too
+([docs/receive.md](docs/receive.md)).
 
 ## Standards and scope
 
@@ -195,9 +201,12 @@ must meet every rule of the French flow, run the current schematron on it too.
   `B2BINT`, `B2C`), the billing framework BT-23 (`B1`/`S1`/`M1`, `B2`/`S2`/`M2` already paid,
   `B4`/`S4`/`M4` after a deposit), and the mentions `AAB`, `PMD` and `PMT` as EN 16931 notes
   (BT-22).
-- Validated in CI with [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 (veraPDF, the
-  Factur-X 1.09.2 schematron and BR-FR Flux 2 v1.3.0 of 2026-02-16), one PDF per case. The version
-  in force since October 2026 is v1.4.0.04, which Mustang does not ship yet.
+- Validated in CI, one PDF per case, with no finding at all: by
+  [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 (veraPDF, the Factur-X 1.09.2
+  schematron and BR-FR Flux 2 v1.3.0), and by
+  [einvoice-validator](https://crates.io/crates/einvoice-validator) 0.4.0 against the version in
+  force since October 2026, the FNFE-MPE schematron FR CTC 1.4.0.04 (rule sets
+  `fr-ctc-factur-x-en16931` and `fr-ctc-cii-en16931`).
 - Out of scope: transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED
   profiles.
 

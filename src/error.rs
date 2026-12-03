@@ -55,6 +55,11 @@ pub enum Error {
          PDF/A-3, non chiffré, sans facture déjà jointe ; FacturX::pdf produit un PDF qui convient."
     )]
     Embed(#[from] en16931_formats::zugferd::EmbedError),
+
+    /// The official rules of the French flow are not in the cache, or cannot be loaded or
+    /// fetched (feature `official-rules`).
+    #[error("{0}")]
+    Rules(String),
 }
 
 impl Error {
@@ -67,7 +72,9 @@ impl Error {
             Self::French(_) => "FX-FRENCH",
             Self::En16931(_) => "FX-EN16931",
             Self::Embed(_) => "FX-EMBED",
-            Self::Template(message) | Self::Input(message) => leading_code(message),
+            Self::Template(message) | Self::Input(message) | Self::Rules(message) => {
+                leading_code(message)
+            }
         }
     }
 }

@@ -12,11 +12,15 @@ use crate::{french, mapping, mentions, view};
 
 mod fake;
 mod inspect;
+#[cfg(feature = "official-rules")]
+mod official;
 #[cfg(feature = "pdf")]
 mod pdf;
 mod prepared;
 
-pub use inspect::Inspection;
+pub use inspect::{Inspection, Official, OfficialFinding, OfficialReport};
+#[cfg(feature = "official-rules")]
+pub use official::OfficialRules;
 #[cfg(feature = "pdf")]
 pub use pdf::InvoicePdf;
 pub use prepared::Prepared;

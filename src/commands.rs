@@ -5,7 +5,7 @@ use laravel::Application;
 use laravel::console::{Console, command};
 use laravel::container::Inject;
 
-use crate::service::FacturX;
+use crate::service::{FacturX, Inspection};
 
 /// Publish the invoice template to resources/pdf (as `FACTURX_TEMPLATE` names it), to change its layout.
 #[command("facturx:template")]
@@ -63,6 +63,10 @@ pub async fn docs(
 pub async fn check(
     /// The file to check.
     path: String,
+    /// Also run the official rules of the French flow (feature `official-rules`, after
+    /// `facturx:rules`).
+    #[arg(long)]
+    official: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
     let bytes = fs::read(&path).map_err(|e| {
@@ -70,7 +74,11 @@ pub async fn check(
             "[FX-CHECK-READ] Impossible de lire « {path} » : {e}. Donnez le chemin d'un PDF Factur-X, ou d'un XML CII ou UBL."
         ))
     })?;
-    let inspection = FacturX::inspect(&bytes);
+    let inspection = if official {
+        inspect_officially(&bytes)?
+    } else {
+        FacturX::inspect(&bytes)
+    };
     console.line(inspection.to_string());
     if inspection.is_acceptable() {
         console.success("Facture acceptable.");
@@ -79,5 +87,41 @@ pub async fn check(
         Err(laravel::Error::msg(format!(
             "[FX-CHECK] Facture refusée : {path} ne respecte pas EN 16931 ou les règles françaises ; chaque anomalie ci-dessus porte son code."
         )))
+    }
+}
+
+#[cfg(feature = "official-rules")]
+fn inspect_officially(bytes: &[u8]) -> laravel::Result<Inspection> {
+    Ok(crate::OfficialRules::load()?.inspect(bytes))
+}
+
+#[cfg(not(feature = "official-rules"))]
+fn inspect_officially(_: &[u8]) -> laravel::Result<Inspection> {
+    Err(laravel::Error::msg(
+        "[FX-RULES-FEATURE] --official demande la fonctionnalité official-rules : ajoutez features = [\"official-rules\"] à facturx-laravel-rust dans Cargo.toml, puis lancez `laravel facturx:rules`.",
+    ))
+}
+
+/// Download the official rules of the French flow (the FNFE-MPE schematron FR CTC) for
+/// `facturx:check` and `OfficialRules`, once: their publisher does not allow them to be shipped.
+#[cfg(feature = "official-rules")]
+#[command("facturx:rules")]
+pub async fn rules(console: &mut Console) -> laravel::Result<()> {
+    let rules = crate::OfficialRules::fetch()?;
+    console.success(format!(
+        "Règles officielles du flux français {} prêtes : {}.",
+        rules.version(),
+        rules.cache_dir().display()
+    ));
+    Ok(())
+}
+
+#[cfg(all(test, not(feature = "official-rules")))]
+mod tests {
+    #[test]
+    fn official_without_the_feature_says_how_to_enable_it() {
+        let error = super::inspect_officially(b"").unwrap_err().to_string();
+        assert!(error.starts_with("[FX-RULES-FEATURE]"), "{error}");
+        assert!(error.contains("laravel facturx:rules"), "{error}");
     }
 }

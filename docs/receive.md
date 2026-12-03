@@ -31,8 +31,60 @@ VAT.
 These are the `FR-*` rules of this crate, not the full "BR-FR" schematron of the French flow
 (FNFE-MPE, XP Z12-012; v1.4.0.04 in force since October 2026): the treatment note
 `BAR`, the billing framework BT-23 or the notes `AAB`, `PMD` and `PMT` of a received invoice are not
-checked. When a received invoice must meet every rule of the French flow, run the schematron on it
-too, with [Mustang](https://github.com/ZUGFeRD/mustangproject) for instance.
+checked. When a received invoice must meet every rule of the French flow, run the schematron too:
+the feature `official-rules` does.
+
+## The official rules (feature `official-rules`)
+
+`OfficialRules` runs the schematron FR CTC that the FNFE-MPE publishes, version 1.4.0.04, with
+[`einvoice-validator`](https://crates.io/crates/einvoice-validator): pure Rust, no Java. It reads
+the invoice as `FacturX::inspect` does, then runs the official rules when the seller is established
+in France; the findings land in `inspection.official`.
+
+```toml
+facturx-laravel-rust = { version = "0.1.2", features = ["official-rules"] }
+```
+
+The FNFE-MPE does not allow its rules to be redistributed, so they are downloaded once, from
+fnfe-mpe.org, and checked against the SHA-256 that `einvoice-validator` pins:
+
+```shell
+laravel facturx:rules
+```
+
+They go to the cache of `einvoice-validator`: `EINVOICE_VALIDATOR_CACHE`, or the platform's cache
+directory. On a server, run the command at deployment; nothing is downloaded afterwards.
+
+```rust
+use facturx_laravel_rust::{Official, OfficialRules};
+
+let rules = OfficialRules::load()?; // once: the provider also registers it in the container
+let inspection = rules.inspect(&bytes);
+match &inspection.official {
+    Some(Official::Ran(report)) => {
+        for finding in &report.findings {
+            println!("{finding}"); // [BR-FR-05_BT-22_PMD] bloquant : BR-FR-05/BT-22 : … (XPath)
+        }
+    }
+    Some(Official::NotApplicable) => {} // a seller abroad: outside the French flow
+    Some(Official::Failed(why)) => eprintln!("{why}"),
+    None => {}
+}
+let accepted = inspection.is_acceptable(); // EN 16931, the FR-* rules and the official ones
+```
+
+- The rule set follows the document: for a Factur-X PDF, the one of its profile (EN 16931,
+  EXTENDED or BASIC WL); for CII or UBL XML, and any other profile, the EN 16931 rules of the
+  syntax, or EXTENDED-CTC-FR when it declares an extended profile.
+- `is_acceptable()` is then false on a schema error or a fatal finding, and when the rules could
+  not run on the document (`Official::Failed`). Warnings do not refuse it.
+- `laravel facturx:check --official <file>` runs them too; it stops with `FX-RULES-MISSING` until
+  `facturx:rules` has run, and with `FX-RULES-FEATURE` without the feature.
+- Preparing a rule set takes about a quarter of a second, on its first use; checking an invoice
+  then takes a few milliseconds. Load the rules once: inject `OfficialRules`, which the provider
+  registers as a singleton.
+- Licences: `einvoice-validator` is MIT and embeds the UBL 2.1 and UN/CEFACT CII D16B schemas, under
+  their own terms (OASIS, UN/CEFACT, W3C); the downloaded rules stay under the FNFE-MPE's terms.
 
 From the command line:
 

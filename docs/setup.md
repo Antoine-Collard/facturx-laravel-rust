@@ -18,6 +18,7 @@ cargo add rust_decimal --features macros   # for the dec! macro used in the exam
 |---|---|---|
 | `pdf` | yes | `FacturX::pdf`, `pdf_with`, `archive`, `mail`, `InvoicePdf` and the Typst rendering |
 | `database` | no | `FacturX::next_number` and the migration of the `facturx_sequences` table |
+| `official-rules` | no | `OfficialRules` and `laravel facturx:rules`: the official French rules on received invoices (see `receive.md`) |
 
 Without `pdf`, `prepare`, `xml`, `embed` and `inspect` remain.
 
@@ -36,7 +37,8 @@ Application::configure()
 ```
 
 The provider registers `FacturX` in the container, the `facturx` configuration, the migration (with
-`database`) and the commands `facturx:template`, `facturx:check`, `facturx:skill` and `facturx:docs`.
+`database`) and the commands `facturx:template`, `facturx:check`, `facturx:skill` and `facturx:docs`;
+with `official-rules`, also `OfficialRules` and the command `facturx:rules`.
 
 ## Describe the seller in `.env`
 

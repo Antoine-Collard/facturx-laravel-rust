@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.2 (unreleased)
+
+- Feature `official-rules`: `OfficialRules::inspect` runs the official rules of the French flow on
+  a received invoice, the FNFE-MPE schematron FR CTC 1.4.0.04 (XP Z12-012), with
+  `einvoice-validator` (pure Rust, no Java), after the EN 16931 and `FR-*` checks; the findings
+  are in `Inspection::official`. The rule set follows the document (Factur-X profile, CII or UBL).
+  `laravel facturx:rules` downloads the rules once from fnfe-mpe.org, checked against a pinned
+  SHA-256; `laravel facturx:check --official` runs them too. New codes `FX-RULES`,
+  `FX-RULES-MISSING` and `FX-RULES-FEATURE`.
+- CI validates every issued conformance case against FR CTC 1.4.0.04 (`fr-ctc-factur-x-en16931`
+  and `fr-ctc-cii-en16931`), with no finding at all, besides Mustang.
+- crates.io: the keyword `e-invoicing` replaces `en16931`, which the description now names.
+
 ## 0.1.1 (2026-12-03)
 
 - Fixed: `FR-DECIMALS` counted the decimals of a received invoice's quantities and prices as
