@@ -19,11 +19,19 @@ match inspection.into_result() {
 - `invoice()`: the invoice that was read, even when it is not acceptable.
 - `french`: the French findings, each with its `FR-` code (see `errors.md`).
 
-The French rules checked on a received invoice from a French seller: valid seller SIREN and SIRET,
+The French rules checked on a received invoice whose seller is French: valid seller SIREN and SIRET,
 seller VAT number (on an invoice that charges VAT, a reverse charge, an intra-community supply or an
-export), buyer SIREN for a French business, buyer VAT number key, an invoice under the
-franchise charging no VAT, and `FR-DUE-DATE`: a due date or payment terms. `FR-DUE-DATE` can only
-fire on received invoices; an invoice you issue always gets a due date.
+export), the invoice number format, the VAT rates, the decimals of quantities and prices, the
+years of the dates, euros, the length of the electronic addresses, and `FR-DUE-DATE`: a due date or payment
+terms. `FR-DUE-DATE` can only fire on received invoices; an invoice you issue always gets a due
+date. Whatever the seller: the buyer SIREN and VAT number key of a French business buyer, the
+electronic addresses (scheme 0225) of a B2B invoice, and an invoice under the franchise charging no
+VAT.
+
+These are the `FR-*` rules of this crate, not the full DGFiP "BR-FR" schematron: the treatment note
+`BAR`, the billing framework BT-23 or the notes `AAB`, `PMD` and `PMT` of a received invoice are not
+checked. When a received invoice must meet every rule of the French flow, run the schematron on it
+too, with [Mustang](https://github.com/ZUGFeRD/mustangproject) for instance.
 
 From the command line:
 

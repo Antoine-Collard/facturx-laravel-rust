@@ -12,10 +12,13 @@ use crate::service::FacturX;
 
 /// Registers [`FacturX`], the `facturx` configuration and the `facturx:*` commands.
 ///
-/// ```ignore
+/// ```no_run
+/// # use laravel::testing::prelude::*;
+/// # let _ =
 /// Application::configure().with_providers(|providers| {
 ///     providers.add(facturx_laravel_rust::FacturXServiceProvider);
 /// })
+/// # ;
 /// ```
 #[derive(Debug)]
 pub struct FacturXServiceProvider;

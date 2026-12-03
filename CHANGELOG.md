@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (2026-12-03)
+
+Documentation and listing only; no change to what the crate does.
+
+- The crate documentation lists the `.env` variables, and its examples are compiled and run as
+  doctests instead of being marked "not tested".
+- What is checked on a received invoice is stated exactly: the `FR-*` rules, not the full DGFiP
+  "BR-FR" schematron, which issued invoices are validated against in CI.
+- crates.io description and keywords name Laravel Rust (`laravel-rust`) and the French term
+  (`facture-electronique`).
+
 ## 0.1.0 (2026-12-03)
 
 First release.

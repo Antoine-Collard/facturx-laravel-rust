@@ -11,7 +11,7 @@ It also handles credit notes (avoirs), deposit invoices (acomptes), discounts, g
 archive and mail of the PDF, and inspection of received invoices. It produces and checks invoices; it
 does not transmit them to a plateforme agréée.
 
-Use it in a [Laravel Rust](https://laravel.com/rust) application that issues invoices to French
+Use it in a [Laravel Rust](https://laravel.com/rust) (`laravel-rust`) application that issues invoices to French
 customers. To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
 [`en16931-formats`](https://crates.io/crates/en16931-formats) directly: this crate builds on it, and on
 [`en16931`](https://crates.io/crates/en16931) and [`typst-laravel`](https://crates.io/crates/typst-laravel).
@@ -164,7 +164,8 @@ line, so that a person or an agent can correct the invoice and retry.
 
 ## What is checked
 
-French rules, on top of the EN 16931 rules of `en16931`, for issued and received invoices alike:
+French rules, on top of the EN 16931 rules of `en16931`. An invoice you issue is held to all of
+them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer is French:
 
 - `FR-SELLER-SIREN`: present (BT-30, scheme `0002`) and a valid check digit
 - `FR-SELLER-SIRET`: valid (BT-29, scheme `0009`) and of that SIREN
@@ -180,16 +181,22 @@ French rules, on top of the EN 16931 rules of `en16931`, for issued and received
   the invoice number format, the VAT rates, the decimals of quantities and prices, the years, and
   the electronic addresses (scheme 0225, from the SIREN) of the French B2B flow
 
+These are this crate's own checks, not the full DGFiP "BR-FR" schematron. What you issue is also
+validated against that schematron in CI (below). A received invoice is checked with the `FR-*`
+rules only: when it must meet every rule of the French flow, run the schematron on it too, with
+Mustang for instance.
+
 ## Standards and scope
 
 - EN 16931-1:2017+A1:2019, embedded as Factur-X profile EN 16931 (`factur-x.xml`,
   `/AFRelationship /Alternative`, Factur-X XMP) in a PDF/A-3b.
-- The French rules of the B2B flow, from the DGFiP schematron "BR-FR Flux 2" v1.3.0 (2026-02-16):
-  electronic addresses BT-34 and BT-49 (scheme 0225), the treatment note `BAR` (`B2B`, `B2BINT`,
-  `B2C`), the billing framework BT-23 (`B1`/`S1`/`M1`, `B2`/`S2`/`M2` already paid, `B4`/`S4`/`M4`
-  after a deposit), and the mentions `AAB`, `PMD` and `PMT` as EN 16931 notes (BT-22).
+- Issued invoices carry what the French B2B flow requires (DGFiP schematron "BR-FR Flux 2" v1.3.0,
+  2026-02-16): electronic addresses BT-34 and BT-49 (scheme 0225), the treatment note `BAR` (`B2B`,
+  `B2BINT`, `B2C`), the billing framework BT-23 (`B1`/`S1`/`M1`, `B2`/`S2`/`M2` already paid,
+  `B4`/`S4`/`M4` after a deposit), and the mentions `AAB`, `PMD` and `PMT` as EN 16931 notes
+  (BT-22).
 - Validated in CI with [Mustang](https://github.com/ZUGFeRD/mustangproject) (veraPDF, the Factur-X
-  schematron and the BR-FR rules), one PDF per case.
+  schematron and the full BR-FR schematron), one PDF per case.
 - Out of scope: transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED
   profiles.
 
