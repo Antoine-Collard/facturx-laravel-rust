@@ -99,8 +99,9 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FR-SELLER-ADDRESS` | The seller electronic address (BT-34) is present; with scheme 0225 it is the SIREN or the SIREN followed by `_` (`SIREN_SIRET`, `SIREN_SUFFIXE`…, XP Z12-014 annex A) and uses letters, digits and `+ - _ /` (BR-FR-13, BR-FR-23); at most 125 characters (BR-FR-25) |
 | `FR-BUYER-ADDRESS` | A B2B customer has an electronic address (BT-49) of scheme 0225 that is its SIREN or its SIREN followed by `_` (BR-FR-12, BR-FR-21); at most 125 characters (BR-FR-25) |
 
-The `BR-FR-…` references are the rules of the French B2B flow (DGFiP schematron "BR-FR Flux 2",
-v1.3.0 of 2026-02-16), which the Mustang validator also applies.
+The `BR-FR-…` references are the rules of the French B2B flow (FNFE-MPE schematron "BR-FR Flux 2",
+XP Z12-012). The Mustang validator 2.26.0 applies its v1.3.0 of 2026-02-16; the version in force
+since October 2026 is v1.4.0.04.
 
 A reverse-charge exemption carries the VATEX code `VATEX-FR-AE` (in France) or `VATEX-EU-AE` (a
 service to a business in another EU country), which are not error codes.

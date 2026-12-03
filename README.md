@@ -181,22 +181,23 @@ them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer i
   the invoice number format, the VAT rates, the decimals of quantities and prices, the years, and
   the electronic addresses (scheme 0225, from the SIREN) of the French B2B flow
 
-These are this crate's own checks, not the full DGFiP "BR-FR" schematron. What you issue is also
-validated against that schematron in CI (below). A received invoice is checked with the `FR-*`
-rules only: when it must meet every rule of the French flow, run the schematron on it too, with
-Mustang for instance.
+These are this crate's own checks, not the full "BR-FR" schematron of the French flow (published by
+the FNFE-MPE with the XP Z12-012 standard). What you issue is also validated against a version of
+that schematron in CI (below). A received invoice is checked with the `FR-*` rules only: when it
+must meet every rule of the French flow, run the current schematron on it too.
 
 ## Standards and scope
 
 - EN 16931-1:2017+A1:2019, embedded as Factur-X profile EN 16931 (`factur-x.xml`,
   `/AFRelationship /Alternative`, Factur-X XMP) in a PDF/A-3b.
-- Issued invoices carry what the French B2B flow requires (DGFiP schematron "BR-FR Flux 2" v1.3.0,
-  2026-02-16): electronic addresses BT-34 and BT-49 (scheme 0225), the treatment note `BAR` (`B2B`,
+- Issued invoices carry what the French B2B flow requires (FNFE-MPE schematron "BR-FR Flux 2", XP
+  Z12-012): electronic addresses BT-34 and BT-49 (scheme 0225), the treatment note `BAR` (`B2B`,
   `B2BINT`, `B2C`), the billing framework BT-23 (`B1`/`S1`/`M1`, `B2`/`S2`/`M2` already paid,
   `B4`/`S4`/`M4` after a deposit), and the mentions `AAB`, `PMD` and `PMT` as EN 16931 notes
   (BT-22).
-- Validated in CI with [Mustang](https://github.com/ZUGFeRD/mustangproject) (veraPDF, the Factur-X
-  schematron and the full BR-FR schematron), one PDF per case.
+- Validated in CI with [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 (veraPDF, the
+  Factur-X 1.09.2 schematron and BR-FR Flux 2 v1.3.0 of 2026-02-16), one PDF per case. The version
+  in force since October 2026 is v1.4.0.04, which Mustang does not ship yet.
 - Out of scope: transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED
   profiles.
 

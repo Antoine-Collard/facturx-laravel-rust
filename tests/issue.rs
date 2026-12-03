@@ -695,6 +695,30 @@ fn quantities_and_prices_keep_the_decimals_of_the_french_flow() {
     assert_eq!(codes(&error), ["FR-DECIMALS"]);
 }
 
+/// BR-FR-DEC-02 counts the decimals as written: `3.00000` has five, though it is 3. An issued
+/// invoice writes it `3`; a received one is held to what it wrote.
+#[test]
+fn decimals_are_counted_as_written() {
+    let xml = facturx()
+        .prepare(&draft("F-2026-00042").line(Line::new(
+            "Énergie",
+            dec!(3.00000),
+            dec!(10),
+            dec!(20),
+        )))
+        .unwrap()
+        .xml();
+    let written = "<ram:BilledQuantity unitCode=\"C62\">3<";
+    assert!(
+        xml.contains(written),
+        "the quantity is written normalized:\n{xml}"
+    );
+    assert!(!french_codes(&xml).contains(&"FR-DECIMALS"));
+
+    let received = xml.replacen(written, "<ram:BilledQuantity unitCode=\"C62\">3.00000<", 1);
+    assert!(french_codes(&received).contains(&"FR-DECIMALS"));
+}
+
 #[test]
 fn an_invoice_dated_outside_2000_to_2099_is_refused() {
     let invoice = Invoice::new("F-2100-00001", date("2100-01-04"), common::customer())

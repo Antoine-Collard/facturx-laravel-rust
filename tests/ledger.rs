@@ -36,7 +36,7 @@ fn tokens(text: &str, prefix: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (at, _) in text.match_indices(prefix) {
         let before = text[..at].chars().next_back();
-        // `BR-FR-05` names a rule of the DGFiP schematron, not one of our codes.
+        // `BR-FR-05` names a rule of the BR-FR schematron, not one of our codes.
         if before.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) {
             continue;
         }

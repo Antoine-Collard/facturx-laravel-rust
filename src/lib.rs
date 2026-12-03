@@ -72,8 +72,8 @@
 //! EN 16931 rules of [`en16931`] and, for a French seller or buyer, the French rules of [`french`]
 //! (codes `FR-*`: identifiers, VAT numbers and rates, number format, decimals, dates, currency,
 //! directory addresses, due date, franchise). Those are this crate's own checks, not the full
-//! "BR-FR" schematron of the French tax administration: run that one too (with Mustang, for
-//! instance) when a received invoice must meet every rule of the French flow.
+//! "BR-FR" schematron of the French flow (FNFE-MPE, XP Z12-012): run its current version too when
+//! a received invoice must meet every rule of the French flow.
 //!
 //! # Configuration
 //!
