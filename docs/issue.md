@@ -58,7 +58,8 @@ reports an unknown template, `Error::Input` a value that cannot be represented, 
   (`FACTURX_EARLY_PAYMENT_DISCOUNT` otherwise, `néant` by default).
 - `.due(date)` sets the due date; otherwise `FACTURX_PAYMENT_DAYS` after the invoice date.
 - `.purchase_order("BC-7781")`, `.buyer_reference("REF-ACME")`, `.note(text)`,
-  `.delivered_to(address)`. Invoices are in euros (`FR-CURRENCY` for another currency).
+  `.delivered_to(address)`. Invoices are in euros unless `.currency("USD").exchange_rate(rate)`
+  says otherwise (see `vat-regimes.md`).
 - `.coded_note(subject, text)` adds a note with its UNTDID 4451 subject code, printed and carried in
   the XML: `PAI` when a third party pays part of the invoice, `ABU` for a contractual reserve
   clause, a retention of payment (XP Z12-014, annex A, cases 4 and 26). One note per code.

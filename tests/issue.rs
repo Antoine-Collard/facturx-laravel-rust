@@ -663,10 +663,10 @@ fn an_invoice_paid_before_it_is_issued_gives_the_date_of_payment() {
 }
 
 #[test]
-fn an_invoice_in_another_currency_is_refused() {
+fn an_invoice_in_another_currency_needs_its_exchange_rate() {
     let error = facturx().prepare(&invoice().currency("USD")).unwrap_err();
-    assert_eq!(codes(&error), ["FR-CURRENCY"]);
-    assert!(error.to_string().contains("currency = EUR"), "{error}");
+    assert_eq!(error.code(), "FX-EXCHANGE-RATE");
+    assert!(error.to_string().contains(".exchange_rate("), "{error}");
 }
 
 #[test]
@@ -1308,7 +1308,8 @@ fn the_view_keeps_the_keys_that_published_templates_read() {
             "lines",
             "net",
             "paid",
-            "vat"
+            "vat",
+            "vat_in_euros"
         ]
     );
     assert_eq!(keys(&view["totals"]["discounts"][0]), ["amount", "label"]);

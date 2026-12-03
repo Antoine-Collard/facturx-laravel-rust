@@ -12,6 +12,8 @@ VERSION = "1.4.0.04"
 STYLESHEETS = {
     "fr-ctc-factur-x-en16931": ["FACTUR-X_EN16931", "BR-FR-Flux2-CII"],
     "fr-ctc-cii-en16931": ["EN16931-CII", "BR-FR-Flux2-CII"],
+    "fr-ctc-flux10": ["Flux10"],
+    "fr-ctc-cdar": ["BR-FR-CDV-CDAR"],
 }
 
 with open(sys.argv[1], encoding="utf-8") as file:

@@ -1455,7 +1455,7 @@ dependencies = [
 
 [[package]]
 name = "facturx-laravel-rust"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "einvoice-validator",
  "en16931",
@@ -1464,6 +1464,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "typst-laravel",

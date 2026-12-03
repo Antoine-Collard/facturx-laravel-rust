@@ -1,6 +1,6 @@
-# facturx-laravel-rust 0.3.0
+# facturx-laravel-rust 0.4.0
 
-> French e-invoicing (facture électronique) for Laravel Rust: Factur-X / ZUGFeRD PDF/A-3 invoices that carry the EN 16931 CII XML (profile EN 16931 only), checked against the French rules before they are issued. Credit notes (avoirs), deposit invoices (acomptes), discounts, VAT cases, subscriptions (invoicing period, contract, SEPA direct debit, bank card), gap-free numbering, archive and mail of the PDF, inspection of received invoices, and a fake for tests. It does not transmit invoices to a plateforme agréée.
+> French e-invoicing (facture électronique) for Laravel Rust: Factur-X / ZUGFeRD PDF/A-3 invoices that carry the EN 16931 CII XML (profile EN 16931 only), checked against the French rules before they are issued. Credit notes (avoirs), deposit invoices (acomptes), discounts, VAT cases, foreign currencies, subscriptions (invoicing period, contract, SEPA direct debit, bank card), marketplaces and billing mandates (payee, third-party issuer, self-billing), gap-free numbering, archive and mail of the PDF, inspection of received invoices, and a fake for tests. Sends to and receives from a plateforme agréée through the AFNOR XP Z12-013 API, writes e-reporting files (flux 10) and life-cycle statuses (CDAR: Encaissée, Refusée…).
 
 Every page below is plain Markdown in the `docs/` folder of the package; `laravel facturx:docs` prints its path.
 
@@ -11,7 +11,11 @@ Every page below is plain Markdown in the `docs/` folder of the package; `larave
 - [credit-notes-and-deposits.md](credit-notes-and-deposits.md): correct an invoice with an avoir, bill an acompte, then take it back on the final invoice; avoir on an acompte (type 503)
 - [discounts.md](discounts.md): discounts on a line or on the whole invoice, the cases they refuse, and the early-payment discount (escompte)
 - [subscriptions.md](subscriptions.md): SaaS and subscription invoices: invoicing period (BG-14), contract (BT-12), payment by SEPA direct debit (mandate, creditor identifier) or bank card, in code and in JSON
-- [vat-regimes.md](vat-regimes.md): franchise en base (art. 293 B), reverse charge, intra-community supply, export, VAT on debits, foreign customers
+- [vat-regimes.md](vat-regimes.md): franchise en base (art. 293 B), reverse charge, intra-community supply, export, VAT on debits, foreign customers, invoices in another currency (exchange rate, VAT in euros)
+- [marketplaces.md](marketplaces.md): sold on a marketplace that collected the payment (payee BG-10), invoices a third party issues under a billing mandate, self-billing (autofacturation, types 389/261/500)
+- [platform.md](platform.md): the plateforme agréée through AFNOR XP Z12-013: configure, send invoices/statuses/reports, follow the acknowledgement, collect received invoices and statuses, the e-invoicing directory, webhooks, facturx:send, facturx:flow, facturx:received
+- [ereporting.md](ereporting.md): e-reporting flux 10: B2C sales per day, international invoices, their payments, corrective reports
+- [statuses.md](statuses.md): life-cycle statuses (CDAR): 212 Encaissée with the amount per rate, 210 Refusée with its reason, and the optional ones
 - [numbering.md](numbering.md): gap-free invoice numbers in the database, in the transaction that saves the invoice
 - [archive-and-mail.md](archive-and-mail.md): file the PDF on a disk and mail it to the customer
 - [receive.md](receive.md): check a received Factur-X, ZUGFeRD, CII or UBL invoice, in code or with facturx:check; with feature official-rules, against the official BR-FR schematron (FNFE-MPE FR CTC 1.4.0.04) too, which CI cross-checks with Saxon-HE
@@ -23,5 +27,8 @@ Every page below is plain Markdown in the `docs/` folder of the package; `larave
 - `laravel facturx:template`: publish the Typst template to change the layout
 - `laravel facturx:check [--official] <file>`: check a received invoice; `--official` adds the official French rules (feature official-rules)
 - `laravel facturx:rules`: feature official-rules, download the official French rules once
+- `laravel facturx:send <file>`: send an invoice, a status or a report to the plateforme agréée
+- `laravel facturx:flow <id>`: a flow the platform holds and its acknowledgement
+- `laravel facturx:received [--since=..] [--statuses]`: what the platform received for you
 - `laravel facturx:skill [--force]`: install the agent skill into `.agents/skills/`
 - `laravel facturx:docs [--path]`: print where these pages are, and this index

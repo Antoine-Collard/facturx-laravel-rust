@@ -5,6 +5,7 @@ use laravel::Application;
 use laravel::console::{Console, command};
 use laravel::container::Inject;
 
+use crate::platform::{Document, FlowQuery, Platform};
 use crate::service::{FacturX, Inspection};
 
 /// Publish the invoice template to resources/pdf (as `FACTURX_TEMPLATE` names it), to change its layout.
@@ -88,6 +89,96 @@ pub async fn check(
             "[FX-CHECK] Facture refusée : {path} ne respecte pas EN 16931 ou les règles françaises ; chaque anomalie ci-dessus porte son code."
         )))
     }
+}
+
+/// Send a document to the plateforme agréée: a Factur-X PDF, a CII or UBL invoice, a CDAR status
+/// or an e-reporting file.
+#[command("facturx:send")]
+pub async fn send(
+    /// The file to send.
+    path: String,
+    console: &mut Console,
+    platform: Inject<Platform>,
+) -> laravel::Result<()> {
+    let bytes = fs::read(&path).map_err(|e| {
+        laravel::Error::msg(format!(
+            "[FX-PLATFORM-READ] Impossible de lire « {path} » : {e}."
+        ))
+    })?;
+    let name = Path::new(&path)
+        .file_name()
+        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+    let document = Document::new(name, bytes)?;
+    let sent = platform.send(&document).await?;
+    console.success(format!(
+        "Envoyé ({}) : flux {}, reçu le {}.",
+        document.syntax().as_str(),
+        sent.flow_id,
+        sent.submitted_at
+    ));
+    console.line(format!(
+        "Suivez son acquittement avec `laravel facturx:flow {}`.",
+        sent.flow_id
+    ));
+    Ok(())
+}
+
+/// Show a flow the platform holds and its acknowledgement: pending, accepted, or refused and why.
+#[command("facturx:flow")]
+pub async fn flow(
+    /// The flow id the platform gave.
+    id: String,
+    console: &mut Console,
+    platform: Inject<Platform>,
+) -> laravel::Result<()> {
+    let flow = platform.flow(&id).await?;
+    console.line(format!(
+        "{} {} ({}, {}), mis à jour le {} : {}",
+        flow.flow_id,
+        flow.name,
+        flow.flow_syntax,
+        flow.flow_type,
+        flow.updated_at,
+        flow.acknowledgement.status
+    ));
+    for detail in &flow.acknowledgement.details {
+        console.line(format!(
+            "  {} {} {} {}",
+            detail.level, detail.reason_code, detail.item, detail.reason_message
+        ));
+    }
+    Ok(())
+}
+
+/// List the invoices received through the platform, or the statuses with --statuses.
+#[command("facturx:received")]
+pub async fn received(
+    /// Only those updated after this date and time, RFC 3339 (2026-12-01T00:00:00Z).
+    #[arg(long)]
+    since: Option<String>,
+    /// List the life-cycle statuses received instead.
+    #[arg(long)]
+    statuses: bool,
+    console: &mut Console,
+    platform: Inject<Platform>,
+) -> laravel::Result<()> {
+    let mut query = if statuses {
+        FlowQuery::received_statuses()
+    } else {
+        FlowQuery::received_invoices()
+    };
+    if let Some(since) = since {
+        query = query.updated_after(since);
+    }
+    let flows = platform.search(&query).await?;
+    for flow in &flows {
+        console.line(format!(
+            "{}  {}  {}  {}",
+            flow.flow_id, flow.updated_at, flow.flow_syntax, flow.name
+        ));
+    }
+    console.success(format!("{} flux.", flows.len()));
+    Ok(())
 }
 
 #[cfg(feature = "official-rules")]

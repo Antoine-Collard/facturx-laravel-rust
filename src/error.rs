@@ -60,6 +60,16 @@ pub enum Error {
     /// fetched (feature `official-rules`).
     #[error("{0}")]
     Rules(String),
+
+    /// The *plateforme agréée* refused a request, or cannot be reached or configured.
+    #[error("{0}")]
+    #[status(502)]
+    Platform(String),
+
+    /// An e-reporting file or a life-cycle status cannot be built from what was given.
+    #[error("{0}")]
+    #[status(422)]
+    Report(String),
 }
 
 impl Error {
@@ -72,9 +82,11 @@ impl Error {
             Self::French(_) => "FX-FRENCH",
             Self::En16931(_) => "FX-EN16931",
             Self::Embed(_) => "FX-EMBED",
-            Self::Template(message) | Self::Input(message) | Self::Rules(message) => {
-                leading_code(message)
-            }
+            Self::Template(message)
+            | Self::Input(message)
+            | Self::Rules(message)
+            | Self::Platform(message)
+            | Self::Report(message) => leading_code(message),
         }
     }
 }

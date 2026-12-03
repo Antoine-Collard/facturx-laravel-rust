@@ -90,7 +90,7 @@ fn hint(code: &str, origin: Origin) -> &'static str {
             "Donnez des dates entre 2000 et 2099 : facture, échéance (et FACTURX_PAYMENT_DAYS), vente ou prestation, factures corrigées ou d'acompte."
         }
         "FR-CURRENCY" => {
-            "Facturez en euros (currency = EUR) : une autre devise demande le total de TVA converti en euros (BT-6, BT-111), que ce paquet ne calcule pas."
+            "Pour une autre devise que l'euro, donnez .exchange_rate(taux), le dernier taux de la Banque centrale européenne le jour où la TVA est exigible : le paquet donne alors le total de TVA en euros (BT-6, BT-111)."
         }
         _ => "Corrigez la facture avant de la réémettre.",
     }

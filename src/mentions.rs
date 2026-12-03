@@ -92,8 +92,28 @@ pub(crate) fn exemption(invoice: &Invoice) -> Option<&Exemption> {
 }
 
 /// The mentions, in the order they are printed.
-pub(crate) fn mentions(settings: &Settings, invoice: &Invoice) -> Vec<Mention> {
+pub(crate) fn mentions(settings: &Settings, invoice: &Invoice, seller: &str) -> Vec<Mention> {
     let mut mentions = vec![Mention::plain(invoice.operations().mention())];
+    // Self-billing must say so (CGI, ann. II, art. 242 nonies A, I-14°); an invoice a third party
+    // issues under a mandate is advised to (BOI-TVA-DECLA-30-20-10-30, § 210). Both as a note
+    // of subject DCL, where the norm's annex A puts the second.
+    if invoice.self_billed {
+        mentions.push(Mention::subject(
+            "DCL",
+            format!(
+                "Autofacturation : facture établie par {} au nom et pour le compte de {seller}",
+                invoice.customer.name.trim()
+            ),
+        ));
+    } else if let Some(third_party) = invoice.issued_by.as_deref().filter(|t| !is_blank(t)) {
+        mentions.push(Mention::subject(
+            "DCL",
+            format!(
+                "Facture établie par {} au nom et pour le compte de {seller}",
+                third_party.trim()
+            ),
+        ));
+    }
     if settings.vat_franchise {
         mentions.push(Mention::plain(franchise(settings, invoice.issue_date)));
     } else if let Some(exemption) = exemption(invoice).filter(|e| !is_blank(&e.reason)) {

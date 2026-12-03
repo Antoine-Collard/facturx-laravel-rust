@@ -87,6 +87,12 @@ FACTURX_BIC=AGRIFRPPXXX
 | `FACTURX_DEPOSIT_PREFIX` | `FA` | Prefix of deposit-invoice numbers |
 | `FACTURX_DISK` | `local` | Disk `archive` files the PDFs on |
 | `FACTURX_DIRECTORY` | `factures` | Directory on that disk, then one per year |
+| `FACTURX_PLATFORM_FLOW_URL` | | The Flow Service of your *plateforme agréée* (AFNOR XP Z12-013), without `/v1` (see `platform.md`) |
+| `FACTURX_PLATFORM_DIRECTORY_URL` | | Its Directory Service, to look companies up in the e-invoicing directory |
+| `FACTURX_PLATFORM_TOKEN` | | A bearer token the platform issued; or the three variables below |
+| `FACTURX_PLATFORM_TOKEN_URL`, `FACTURX_PLATFORM_CLIENT_ID`, `FACTURX_PLATFORM_CLIENT_SECRET` | | The OAuth2 client the platform gave you: the token is requested and renewed when it expires |
+| `FACTURX_PLATFORM_ORGANIZATION_ID` | | The company acted for, when an accountant or a software publisher holds the platform account for several |
+| `FACTURX_PLATFORM_ID` | | The platform's registration number (4 characters), which e-reporting files and life-cycle statuses name as their sender |
 
 The application refuses to boot on a SIREN, SIRET, IBAN or SEPA creditor identifier whose check is
 wrong, or an electronic address that is not the SIREN or the SIREN followed by `_` (`FX-BOOT-SIREN`,
@@ -105,22 +111,24 @@ a number you choose yourself is accepted as is, and is then yours to keep unique
 
 These are out of scope; an invoice that needs them must be issued another way.
 
-- Transmitting invoices to a *plateforme agréée*, and sending the life-cycle statuses, among them
-  the « Encaissée » status a seller of services owes once paid when VAT is due on payment.
-- The Factur-X profiles MINIMUM, BASIC and EXTENDED (EXTENDED-CTC-FR included): no third-party
-  payer, payee or factor, no order or prior-invoice reference per line, no sub-lines.
+- A platform API other than the AFNOR XP Z12-013 one: a platform that has only its own API needs
+  its own client. Webhook calls are not verified: the norm leaves their signature unspecified.
+- The Factur-X profiles MINIMUM, BASIC and EXTENDED (EXTENDED-CTC-FR included): no payer, factor
+  or several payees, no structured third-party invoicer (a mandate is stated as a note), no order
+  or prior-invoice reference per line, no sub-lines.
 - Billing frameworks other than `1`, `2` and `4`: no subcontracting or co-contracting (`S5`, `S6`),
-  no invoice of VAT already collected (`B7`, `S7`, `M7`), no special contracts (`8`).
-- Document types other than 380, 381, 386 and 503: no self-billing, factored invoice (393) or
-  corrective invoice (384).
-- Currencies other than the euro (`FR-CURRENCY`).
+  no invoice of VAT already collected (`B7`, `S7`, `M7`), no multi-vendor invoice (`8`) and no
+  netting self-billing (`9`).
+- Document types other than 380, 381, 386, 503 and their self-billed twins 389, 261, 500: no
+  factored invoice (393) or corrective invoice (384).
 - The margin scheme (second-hand goods, works of art, travel agents), new means of transport, a
   tax representative, members of a single taxable person (assujetti unique), and the
   auto-entrepreneur and liquidation mentions; add a mention that applies to you with
   `Invoice::note(..)`, such as the professional insurance a craftsman must state.
 - Customers outside the e-invoicing directory (a French business that is not liable to VAT or not
   registered), whose sales go to e-reporting instead: the package addresses every French business
-  through the directory.
+  through the directory. Its e-reporting takes sales to private persons and to businesses
+  established abroad, in French Guiana or in Mayotte.
 - A generic item name kept apart from its detail for professional secrecy (BT-153 and BT-154), a
   project or invoiced object reference (BT-11, BT-18), a period per line (BG-26), and means of
   payment other than a SEPA transfer, a SEPA direct debit and a bank card (cheque, cash, a non-SEPA

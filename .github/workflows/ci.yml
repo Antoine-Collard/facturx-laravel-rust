@@ -98,6 +98,16 @@ jobs:
             python3 .github/official_rules.py $rules.json || failed=1
           done
           exit $failed
+      - name: Every e-reporting file and life-cycle status passes the French rules
+        run: |
+          cargo run -q --example reporting
+          failed=0
+          einvoice-validate --rules fr-ctc-flux10 --format json target/reports/transactions*.xml target/reports/payments.xml > flux10.json || true
+          python3 .github/official_rules.py flux10.json || failed=1
+          # The CDAR rule set checks the D22B XSD too.
+          einvoice-validate --rules fr-ctc-cdar --format json target/reports/status-*.xml > cdar.json || true
+          python3 .github/official_rules.py cdar.json || failed=1
+          exit $failed
       - name: OfficialRules on received invoices
         run: cargo test --features official-rules,pdf --test official_rules
         env:

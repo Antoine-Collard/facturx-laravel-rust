@@ -3,7 +3,8 @@
 # facturx-laravel-rust
 
 **French e-invoicing for [Laravel Rust](https://laravel.com/rust).**<br>
-Factur-X / ZUGFeRD PDF/A-3 invoices, checked against EN 16931 and the official French rules before they exist.
+Factur-X / ZUGFeRD PDF/A-3 invoices, checked against EN 16931 and the official French rules before they exist,<br>
+sent through your plateforme agréée (AFNOR XP Z12-013), with e-reporting and life-cycle statuses.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Antoine-Collard/facturx-laravel-rust/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/facturx-laravel-rust?style=for-the-badge&logo=rust&color=dea584)](https://crates.io/crates/facturx-laravel-rust)
@@ -36,6 +37,9 @@ Factur-X / ZUGFeRD PDF/A-3 invoices, checked against EN 16931 and the official F
   - [Discounts](#discounts)
   - [VAT cases](#vat-cases)
   - [Subscriptions: period, direct debit, card](#subscriptions-period-direct-debit-card)
+  - [Marketplaces, mandates, self-billing](#marketplaces-mandates-self-billing)
+  - [Plateforme agréée](#plateforme-agréée)
+  - [E-reporting and life-cycle statuses](#e-reporting-and-life-cycle-statuses)
   - [Gap-free numbering](#gap-free-numbering)
   - [Archive and mail](#archive-and-mail)
   - [Received invoices](#received-invoices)
@@ -77,6 +81,9 @@ and on [`en16931`](https://crates.io/crates/en16931) and
 | 🔢 **One source of truth** | Totals and VAT computed once, per rate, in fixed-point decimals: the PDF prints the numbers the XML carries. |
 | 🧮 **Every document type** | Invoices, credit notes (avoirs), deposit invoices (acomptes) and final invoices, discounts per line or per invoice. |
 | 🔁 **Subscriptions** | The invoicing period and the contract, payment by SEPA direct debit (mandate, creditor identifier) or bank card. |
+| 🏪 **Marketplaces and mandates** | Paid through a marketplace (payee BG-10), issued by a third party under a billing mandate, self-billing (389, 261, 500). Invoices in any currency, VAT in euros. |
+| 📡 **Your plateforme agréée** | The AFNOR XP Z12-013 API: send, follow the acknowledgement, collect received invoices and statuses, query the directory. OAuth2 or token. |
+| 📊 **E-reporting and statuses** | Flux 10 (B2C sales per day, international invoices, payments) and CDAR statuses (212 Encaissée, 210 Refusée…), passing the official rules. |
 | 🗂️ **Gap-free numbering** | `F-2026-00042`, in your database, safe under concurrent requests on MySQL, MariaDB and PostgreSQL. |
 | 📬 **Archive and mail** | File the PDF on a Laravel disk, send it in French. |
 | 📥 **Received invoices** | Factur-X, ZUGFeRD, CII or UBL, checked against EN 16931 and the French rules, and against the official FNFE-MPE schematron with `official-rules`. |
@@ -214,6 +221,49 @@ let invoice = Invoice::new(number, date, customer)
 | none, or `Payment::Transfer` | code `58`, your IBAN | IBAN, BIC, reference to quote |
 | `Payment::direct_debit(mandate, iban)` | code `59`, mandate, creditor identifier, account | debit date, account masked, mandate, creditor identifier |
 | `Payment::card_ending("4242")` | code `48`, last four digits | « Payée par carte bancaire ···· 4242 » |
+| `Payment::intermediary("Place SAS", Some(siren))` | code `57`, payee BG-10 | « Facture acquittée le … via Place SAS » |
+
+### Marketplaces, mandates, self-billing
+
+[docs/marketplaces.md](docs/marketplaces.md), cases 17a, 19a and 19b of XP Z12-014 annex A.
+
+```rust
+// Sold on a marketplace that collected the payment: it is the payee.
+invoice.paid(total).due(paid_on).payment(Payment::intermediary("Place SAS", Some("333333334")));
+// Issued by a third party in your name, under a billing mandate.
+invoice.issued_by("Place SAS"); // « Facture établie par Place SAS au nom et pour le compte de … »
+// Self-billing: your company buys and issues for its supplier, the service's seller.
+FacturX::new(supplier, settings).pdf(&invoice.self_billed()).await?; // 389, « Autofacturation »
+```
+
+### Plateforme agréée
+
+[docs/platform.md](docs/platform.md): the AFNOR XP Z12-013 API, configured by
+`FACTURX_PLATFORM_*`.
+
+```rust
+let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, with its SHA-256
+let flow = platform.flow(&sent.flow_id).await?;                   // Pending, Ok, or Error and why
+let received = platform.search(&FlowQuery::received_invoices().updated_after(last_seen)).await?;
+let bytes = platform.download(&received[0].flow_id, DocType::Original).await?;
+let lines = platform.directory_lines("222222226", None).await?;   // where a company receives
+```
+
+`laravel facturx:send <file>`, `facturx:flow <id>`, `facturx:received [--since=..] [--statuses]`.
+
+### E-reporting and life-cycle statuses
+
+[docs/ereporting.md](docs/ereporting.md) and [docs/statuses.md](docs/statuses.md).
+
+```rust
+let mut report = TransactionsReport::new(declarant, sender, start, end);
+report.invoice(facturx.prepare(&b2c_sale)?.invoice())?;   // summed in its day, category and rate
+report.invoice(facturx.prepare(&to_germany)?.invoice())?; // block 10.1, invoice by invoice
+let flux10 = report.xml()?;
+
+let collected = Status::collected(prepared.invoice(), paid_on)?.platform("0042").xml()?; // 212
+let refused = Status::refused(received, today, "TX_TVA_ERR", "Taux erroné").platform("0042"); // 210
+```
 
 ### Gap-free numbering
 
@@ -297,7 +347,7 @@ them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer i
 | `FR-DUE-DATE` | An invoice with an amount due states its due date or payment terms (it can only fire on received invoices: an invoice you issue always gets one) |
 | `FR-FRANCHISE` | An invoice under the franchise charges no VAT |
 | `FR-CREDIT-NOTE` | A credit note cites the invoice it corrects and its date |
-| `FR-CURRENCY` | Invoices are in euros |
+| `FR-CURRENCY` | An invoice in another currency gives its VAT total in euros (BT-6, BT-111) |
 | `FR-NUMBER`, `FR-VAT-RATE`, `FR-DECIMALS`, `FR-DATE` | The invoice number format, the VAT rates, the decimals of quantities and prices, the years |
 | `FR-SELLER-ADDRESS`, `FR-BUYER-ADDRESS` | The electronic addresses (scheme 0225, from the SIREN) of the French B2B flow |
 
@@ -327,7 +377,13 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   private customer, a credit note, a deposit, a credit note on a deposit, a final invoice after one and
   after two deposits, the franchise, an intra-community supply, an EU reverse charge, a French
   reverse charge, VAT on debits, an invoice paid in full, a subscription collected by direct debit,
-  a subscription paid by card.
+  a subscription paid by card, an invoice paid through a marketplace, one issued under a billing
+  mandate, a self-billed invoice and a self-billed credit note.
+- E-reporting files (flux 10) and life-cycle statuses (CDAR) pass the FR CTC 1.4.0.04 rule sets
+  `fr-ctc-flux10` and `fr-ctc-cdar` (which checks the CDAR D22B XSD) with no finding, in CI; the
+  flux 10 files also pass the DGFiP's XSD (external specifications v3.2).
+- The platform client follows the OpenAPI of XP Z12-013 (annexes A and B, v1.3.0); it is tested
+  against a platform faked from it.
 
 ## Feature flags
 
@@ -368,8 +424,9 @@ cargo run --example demo --all-features   # writes a sample PDF and PNG to targe
 
 ## Scope
 
-It produces and checks invoices; it does not transmit them to a plateforme agréée. Out of scope:
-transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED profiles.
+It produces, checks and sends invoices, e-reporting and statuses. Out of scope: the MINIMUM,
+BASIC and EXTENDED profiles (no factor, several payees or structured third-party invoicer), and
+platforms that only have their own API. The full list is in [docs/setup.md](docs/setup.md).
 
 ## License
 
