@@ -28,7 +28,8 @@ date. Whatever the seller: the buyer SIREN and VAT number key of a French busine
 electronic addresses (scheme 0225) of a B2B invoice, and an invoice under the franchise charging no
 VAT.
 
-These are the `FR-*` rules of this crate, not the full DGFiP "BR-FR" schematron: the treatment note
+These are the `FR-*` rules of this crate, not the full "BR-FR" schematron of the French flow
+(FNFE-MPE, XP Z12-012; v1.4.0.04 in force since October 2026): the treatment note
 `BAR`, the billing framework BT-23 or the notes `AAB`, `PMD` and `PMT` of a received invoice are not
 checked. When a received invoice must meet every rule of the French flow, run the schematron on it
 too, with [Mustang](https://github.com/ZUGFeRD/mustangproject) for instance.

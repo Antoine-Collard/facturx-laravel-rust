@@ -429,11 +429,15 @@ fn check_credit_note(invoice: &Invoice, issues: &mut Vec<Issue>) {
 /// Quantities have 4 decimals at most (BR-FR-DEC-02) and net prices 6 (BR-FR-DEC-03); quantities,
 /// prices and line amounts are written in 19 characters at most, the sign included and the point
 /// not (BR-FR-DEC-01 to 03).
-fn check_decimals(invoice: &Invoice, issues: &mut Vec<Issue>) {
+///
+/// The rules count the decimals as written: `3.00000` has five, though it is 3. A received invoice
+/// keeps them as written; the XML of an issued one writes its quantities and prices normalized.
+fn check_decimals(invoice: &Invoice, ours: bool, issues: &mut Vec<Issue>) {
     let characters = |value: rust_decimal::Decimal| value.mantissa().to_string().len();
+    let as_written = |value: rust_decimal::Decimal| if ours { value.normalize() } else { value };
     for (index, line) in invoice.lines.iter().enumerate() {
-        let quantity = line.quantity.into_decimal().normalize();
-        let price = line.price.net_price.into_decimal().normalize();
+        let quantity = as_written(line.quantity.into_decimal());
+        let price = as_written(line.price.net_price.into_decimal());
         let amount = line.net_amount.into_decimal();
         if quantity.scale() > 4
             || price.scale() > 6
@@ -521,7 +525,7 @@ pub fn check(invoice: &Invoice, origin: Origin) -> Vec<Issue> {
         check_seller(invoice, &mut issues);
         check_numbers(invoice, &mut issues);
         check_vat_rates(invoice, &mut issues);
-        check_decimals(invoice, &mut issues);
+        check_decimals(invoice, ours, &mut issues);
         check_dates(invoice, &mut issues);
         check_currency(invoice, &mut issues);
         check_address_lengths(invoice, &mut issues);

@@ -2,12 +2,19 @@
 
 ## 0.1.1 (2026-12-03)
 
-Documentation and listing only; no change to what the crate does.
-
+- Fixed: `FR-DECIMALS` counted the decimals of a received invoice's quantities and prices as
+  values, so `3.00000` passed though BR-FR-DEC-02 refuses its five decimals. They are now counted
+  as written.
+- The invoices this crate issues were checked against the French rules in force, FNFE-MPE
+  "BR-FR Flux 2" v1.4.0.04, with `einvoice-validator`: every conformance case is valid, with no
+  finding.
 - The crate documentation lists the `.env` variables, and its examples are compiled and run as
   doctests instead of being marked "not tested".
-- What is checked on a received invoice is stated exactly: the `FR-*` rules, not the full DGFiP
-  "BR-FR" schematron, which issued invoices are validated against in CI.
+- What is checked on a received invoice is stated exactly: the `FR-*` rules, not the full "BR-FR"
+  schematron, which issued invoices are validated against in CI.
+- The "BR-FR Flux 2" schematron is the FNFE-MPE's (XP Z12-012), not the DGFiP's as 0.1.0 said. CI
+  validates with its v1.3.0, the one Mustang 2.26.0 ships; v1.4.0.04 is in force since October
+  2026.
 - crates.io description and keywords name Laravel Rust (`laravel-rust`) and the French term
   (`facture-electronique`).
 
