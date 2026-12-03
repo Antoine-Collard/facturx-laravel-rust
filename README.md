@@ -1,33 +1,96 @@
+<div align="center">
+
 # facturx-laravel-rust
 
-[![CI](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/facturx-laravel-rust.svg)](https://crates.io/crates/facturx-laravel-rust)
-[![docs.rs](https://img.shields.io/docsrs/facturx-laravel-rust)](https://docs.rs/facturx-laravel-rust)
-[![MIT](https://img.shields.io/crates/l/facturx-laravel-rust.svg)](LICENSE.md)
+**French e-invoicing for [Laravel Rust](https://laravel.com/rust).**<br>
+Factur-X / ZUGFeRD PDF/A-3 invoices, checked against EN 16931 and the official French rules before they exist.
 
-French e-invoicing (facture électronique) for Laravel Rust: it issues Factur-X (ZUGFeRD-compatible) PDF/A-3 e-invoices for
-France that carry the EN 16931 XML (profile EN 16931 only), after checking them against EN 16931 and the French rules.
-It also handles credit notes (avoirs), deposit invoices (acomptes), discounts, gap-free numbering,
-archive and mail of the PDF, and validation of received e-invoices, against the official French
-schematron with the feature `official-rules`. It produces and checks invoices; it does not transmit
-them to a plateforme agréée.
+[![CI](https://img.shields.io/github/actions/workflow/status/Antoine-Collard/facturx-laravel-rust/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/facturx-laravel-rust?style=for-the-badge&logo=rust&color=dea584)](https://crates.io/crates/facturx-laravel-rust)
+[![docs.rs](https://img.shields.io/docsrs/facturx-laravel-rust?style=for-the-badge&logo=docsdotrs)](https://docs.rs/facturx-laravel-rust)
+[![MIT](https://img.shields.io/crates/l/facturx-laravel-rust?style=for-the-badge&color=blue)](LICENSE.md)
 
-Use it in a [Laravel Rust](https://laravel.com/rust) (`laravel-rust`) application that issues invoices to French
-customers. To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
-[`en16931-formats`](https://crates.io/crates/en16931-formats) directly: this crate builds on it, and on
-[`en16931`](https://crates.io/crates/en16931) and [`typst-laravel`](https://crates.io/crates/typst-laravel).
+![Factur-X EN 16931](https://img.shields.io/badge/Factur--X-EN_16931-0b7285?style=flat-square)
+![FNFE-MPE FR CTC 1.4.0.04](https://img.shields.io/badge/French_rules-FR_CTC_1.4.0.04_%C2%B7_0_findings-2b8a3e?style=flat-square)
+![PDF/A-3b](https://img.shields.io/badge/PDF%2FA--3b-veraPDF_valid-2b8a3e?style=flat-square)
+![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-555?style=flat-square&logo=rust)
 
-The API is in English; everything a customer or an accountant reads (mentions, error messages, the
-mail) is in French.
+**English** · [Français](README.fr.md)
 
-## Install
+<img src=".github/assets/invoice.png" alt="An invoice rendered by facturx-laravel-rust: a Factur-X PDF/A-3 with its EN 16931 XML embedded" width="560">
+
+<sub>A real output of <code>cargo run --example demo</code>: the PDF carries its EN 16931 XML.</sub>
+
+</div>
+
+---
+
+## Contents
+
+- [Why](#why)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Guides](#guides)
+  - [Build an invoice and read its totals](#build-an-invoice-and-read-its-totals)
+  - [Credit notes and deposits](#credit-notes-and-deposits)
+  - [Discounts](#discounts)
+  - [VAT cases](#vat-cases)
+  - [Gap-free numbering](#gap-free-numbering)
+  - [Archive and mail](#archive-and-mail)
+  - [Received invoices](#received-invoices)
+  - [The official French rules](#the-official-french-rules)
+  - [Layout](#layout)
+  - [Errors](#errors)
+- [What is checked](#what-is-checked)
+- [Standards and compliance](#standards-and-compliance)
+- [Feature flags](#feature-flags)
+- [For coding agents](#for-coding-agents)
+- [Testing](#testing)
+- [Scope](#scope)
+- [License](#license)
+
+## Why
+
+The French e-invoicing reform has businesses exchange structured invoices. Factur-X is the
+friendliest format: a PDF a person reads, carrying the EN 16931 XML a platform reads. Getting it
+right means SIREN checks, mandatory mentions, VAT cases, French codes in the XML, and a PDF/A-3
+that validators accept.
+
+This crate does all of that from one call in a [Laravel Rust](https://laravel.com/rust)
+(`laravel-rust`) application. An invoice that would be rejected is never produced. The API is in
+English; everything a customer or an accountant reads (mentions, error messages, the mail) is in
+French.
+
+To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
+[`en16931-formats`](https://crates.io/crates/en16931-formats) directly: this crate builds on it,
+and on [`en16931`](https://crates.io/crates/en16931) and
+[`typst-laravel`](https://crates.io/crates/typst-laravel).
+
+## Features
+
+| Feature | What you get |
+|---|---|
+| 🧾 **Factur-X in one call** | A PDF/A-3b with its EN 16931 CII XML, rendered in-process with Typst, without Chrome. |
+| 📜 **French mentions, written for you** | Nature of the operations, early-payment discount, late penalties, the 40 € recovery indemnity for business customers, the art. 293 B franchise, reverse charge, VAT on debits (also in the XML, BT-8). |
+| 🔎 **Checked before it exists** | SIREN, SIRET and French VAT numbers, the French `FR-*` rules, then EN 16931. A refused invoice answers 422 with `?`. |
+| 🔢 **One source of truth** | Totals and VAT computed once, per rate, in fixed-point decimals: the PDF prints the numbers the XML carries. |
+| 🧮 **Every document type** | Invoices, credit notes (avoirs), deposit invoices (acomptes) and final invoices, discounts per line or per invoice. |
+| 🗂️ **Gap-free numbering** | `F-2026-00042`, in your database, safe under concurrent requests on MySQL, MariaDB and PostgreSQL. |
+| 📬 **Archive and mail** | File the PDF on a Laravel disk, send it in French. |
+| 📥 **Received invoices** | Factur-X, ZUGFeRD, CII or UBL, checked against EN 16931 and the French rules, and against the official FNFE-MPE schematron with `official-rules`. |
+| 🧪 **A fake for tests** | `FacturX::fake()` runs every check and records instead of rendering. |
+| 🤖 **Ready for coding agents** | Stable error codes with a fix, an `llms.txt` index and an installable skill. |
+
+## Quick start
+
+**1. Install**
 
 ```shell
 cargo add facturx-laravel-rust             # features: `pdf` (default), `database`, `official-rules`
 cargo add rust_decimal --features macros   # the dec! macro of the examples
 ```
 
-Register the provider in `src/app.rs`:
+**2. Register the provider** in `src/app.rs`:
 
 ```rust
 Application::configure()
@@ -36,7 +99,7 @@ Application::configure()
     })
 ```
 
-Describe the seller in `.env` (every variable and its default: [docs/setup.md](docs/setup.md)):
+**3. Describe the seller** in `.env` (every variable and its default: [docs/setup.md](docs/setup.md)):
 
 ```dotenv
 FACTURX_SELLER_NAME="Atelier Exemple SAS"
@@ -48,7 +111,7 @@ FACTURX_SELLER_CITY="Lyon"
 FACTURX_IBAN=FR7630006000011234567890189
 ```
 
-## Issue an invoice
+**4. Issue an invoice** from a handler:
 
 ```rust
 use laravel::container::Inject;
@@ -70,26 +133,17 @@ pub async fn show(facturx: Inject<FacturX>) -> laravel::Result<InvoicePdf> {
 }
 ```
 
-What you get from that one call:
+That is a Factur-X invoice, profile EN 16931 only, with its French mentions, validated.
 
-- **French mentions, written for you.** Nature of the operations, early-payment discount, late
-  penalties, the 40 € recovery indemnity for business customers, the art. 293 B franchise mention,
-  reverse charge, VAT on debits (also carried in the XML, BT-8).
-- **Identifiers checked before anything is issued.** SIREN, SIRET and French VAT numbers.
-- **EN 16931 validation.** An invoice that would be rejected is never produced.
-- **One source of truth.** Totals and VAT are computed once, per rate, in fixed-point decimals; the PDF
-  prints the same numbers the XML carries.
-- **A clean template, zero setup.** The bundled Typst template renders in-process, without Chrome.
-- **Received invoices checked too.** Factur-X, ZUGFeRD, CII or UBL, with French rules on top, and
-  with feature `official-rules` the official BR-FR schematron of the French flow, in pure Rust.
+## Guides
 
-## Tasks
-
-Each task has a page in `docs/` (index: [docs/llms.txt](docs/llms.txt)) and a compiled program in
+Each guide has a page in `docs/` (index: [docs/llms.txt](docs/llms.txt)) and a compiled program in
 `examples/`.
 
-**Build, read totals, answer from a handler** ([docs/issue.md](docs/issue.md)): a refused invoice
-answers 422 with `?`; `Invoice` deserializes from JSON.
+### Build an invoice and read its totals
+
+[docs/issue.md](docs/issue.md): a refused invoice answers 422 with `?`; `Invoice` deserializes from
+JSON.
 
 ```rust
 let prepared = facturx.prepare(&invoice)?;     // every check, once
@@ -97,7 +151,9 @@ let xml = facturx.xml(&invoice)?;              // the CII XML alone
 let due = prepared.invoice().totals.due.into_decimal();
 ```
 
-**Credit note and deposit** ([docs/credit-notes-and-deposits.md](docs/credit-notes-and-deposits.md)):
+### Credit notes and deposits
+
+[docs/credit-notes-and-deposits.md](docs/credit-notes-and-deposits.md)
 
 ```rust
 let credit_note = Invoice::credit_note("A-2026-00001", date, customer.clone(), "F-2026-00042", issue_date)
@@ -110,25 +166,36 @@ let deposit = Invoice::deposit("FA-2026-00001", deposit_date, customer)
 // never .paid(..) for a deposit: the final invoice would declare the deposit's VAT a second time
 ```
 
-**Discounts** ([docs/discounts.md](docs/discounts.md)):
+A final invoice names every deposit invoice it deducts in BG-3.
+
+### Discounts
+
+[docs/discounts.md](docs/discounts.md)
 
 ```rust
 Line::new("Conseil", dec!(3), dec!(450), dec!(20)).discount(Discount::percent(dec!(10)).reason("Remise fidélité"))
 invoice.discount(Discount::percent(dec!(5)).reason("Remise partenaire")) // whole invoice, per VAT rate
 ```
 
-**VAT cases** ([docs/vat-regimes.md](docs/vat-regimes.md)): franchise (art. 293 B), reverse charge,
-intra-community, export, foreign customers.
+### VAT cases
 
-```rust
-invoice.exemption(Exemption::reverse_charge());    // a 0 % line outside the franchise needs a reason
-invoice.exemption(Exemption::eu_reverse_charge()); // a service to a business elsewhere in the EU
-invoice.exemption(Exemption::intra_community());   // .delivered_to(address).delivered_on(date)
-// franchise: FACTURX_VAT_FRANCHISE=true, every line at 0 %
-```
+[docs/vat-regimes.md](docs/vat-regimes.md)
 
-**Gap-free numbers** ([docs/numbering.md](docs/numbering.md)), feature `database`: take the number in
-the transaction that saves the invoice.
+| Case | How |
+|---|---|
+| Franchise (art. 293 B) | `FACTURX_VAT_FRANCHISE=true`, every line at 0 % |
+| VAT on debits | `FACTURX_VAT_ON_DEBITS=true` |
+| Reverse charge (France) | `.exemption(Exemption::reverse_charge())` |
+| Service to a business elsewhere in the EU | `.exemption(Exemption::eu_reverse_charge())` |
+| Intra-community supply of goods | `.exemption(Exemption::intra_community())`, with `.delivered_to(address).delivered_on(date)` |
+| Export | `.exemption(Exemption::export())` |
+
+A line at 0 % outside the franchise needs a reason: the crate refuses it otherwise.
+
+### Gap-free numbering
+
+[docs/numbering.md](docs/numbering.md), feature `database`: take the number in the transaction
+that saves the invoice.
 
 ```rust
 let invoice = db::transaction(async |_| {
@@ -141,58 +208,78 @@ let invoice = db::transaction(async |_| {
 .await?;
 ```
 
-**Archive and mail** ([docs/archive-and-mail.md](docs/archive-and-mail.md)):
+### Archive and mail
+
+[docs/archive-and-mail.md](docs/archive-and-mail.md)
 
 ```rust
 let path = facturx.archive(&pdf).await?;         // factures/2026/F-2026-00042.pdf, refused if already there
 facturx.mail(&pdf, "compta@globex.fr").await?;   // the PDF attached, in French
 ```
 
-**Validate a received invoice** ([docs/receive.md](docs/receive.md)): Factur-X, ZUGFeRD, CII or UBL;
-or `laravel facturx:check storage/inbox/facture.pdf`.
+### Received invoices
+
+[docs/receive.md](docs/receive.md): Factur-X, ZUGFeRD, CII or UBL; or
+`laravel facturx:check storage/inbox/facture.pdf`.
 
 ```rust
 let inspection = FacturX::inspect(&bytes);
 println!("{inspection}"); // the EN 16931 report, then the French findings with their codes
 let acceptable = inspection.is_acceptable();
-
-// feature `official-rules`, after `laravel facturx:rules`: the FNFE-MPE schematron FR CTC too
-let inspection = OfficialRules::load()?.inspect(&bytes);
 ```
 
-**Change the layout** ([docs/issue.md](docs/issue.md)): `laravel facturx:template` copies the Typst
-template to `resources/pdf/facturx/invoice.typ`, and from then on that copy is rendered.
+### The official French rules
 
-**Fix an error** ([docs/errors.md](docs/errors.md)): every message starts with a stable code
-(`[FX-NO-LINES]`, `[FR-BUYER-SIREN]`, `Error::code()`) and a French finding ends with an `À faire :`
-line, so that a person or an agent can correct the invoice and retry.
+Feature `official-rules`: the FNFE-MPE schematron FR CTC 1.4.0.04 (XP Z12-012) on received
+invoices, in pure Rust with [`einvoice-validator`](https://crates.io/crates/einvoice-validator),
+no Java. The FNFE-MPE does not allow redistribution, so the rules are downloaded once, checked
+against a pinned SHA-256.
+
+```shell
+laravel facturx:rules                          # once, at deployment
+laravel facturx:check --official facture.pdf
+```
+
+```rust
+let inspection = OfficialRules::load()?.inspect(&bytes); // or inject OfficialRules
+```
+
+### Layout
+
+[docs/issue.md](docs/issue.md): `laravel facturx:template` copies the Typst template to
+`resources/pdf/facturx/invoice.typ`, and from then on that copy is rendered.
+
+### Errors
+
+[docs/errors.md](docs/errors.md): every message starts with a stable code (`[FX-NO-LINES]`,
+`[FR-BUYER-SIREN]`, `Error::code()`) and a French finding ends with an `À faire :` line, so that a
+person or an agent can correct the invoice and retry.
 
 ## What is checked
 
 French rules, on top of the EN 16931 rules of `en16931`. An invoice you issue is held to all of
-them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer is French:
+them; a received invoice to all but `FR-CREDIT-NOTE`, when its seller or buyer is French.
 
-- `FR-SELLER-SIREN`: present (BT-30, scheme `0002`) and a valid check digit
-- `FR-SELLER-SIRET`: valid (BT-29, scheme `0009`) and of that SIREN
-- `FR-SELLER-VAT`: present on an invoice that charges VAT, with the right key and SIREN
-- `FR-BUYER-SIREN`: a French business customer has a valid one
-- `FR-BUYER-VAT`: the customer's French VAT number has the right key and SIREN
-- `FR-DUE-DATE`: an invoice with an amount due states its due date or payment terms (it can only
-  fire on received invoices: an invoice you issue always gets one)
-- `FR-FRANCHISE`: an invoice under the franchise charges no VAT
-- `FR-CREDIT-NOTE`: a credit note cites the invoice it corrects and its date
-- `FR-CURRENCY`: invoices are in euros
-- `FR-NUMBER`, `FR-VAT-RATE`, `FR-DECIMALS`, `FR-DATE`, `FR-SELLER-ADDRESS`, `FR-BUYER-ADDRESS`:
-  the invoice number format, the VAT rates, the decimals of quantities and prices, the years, and
-  the electronic addresses (scheme 0225, from the SIREN) of the French B2B flow
+| Code | Rule |
+|---|---|
+| `FR-SELLER-SIREN` | Present (BT-30, scheme `0002`), with a valid check digit |
+| `FR-SELLER-SIRET` | Valid (BT-29, scheme `0009`) and of that SIREN |
+| `FR-SELLER-VAT` | Present on an invoice that charges VAT, with the right key and SIREN |
+| `FR-BUYER-SIREN` | A French business customer has a valid one |
+| `FR-BUYER-VAT` | The customer's French VAT number has the right key and SIREN |
+| `FR-DUE-DATE` | An invoice with an amount due states its due date or payment terms (it can only fire on received invoices: an invoice you issue always gets one) |
+| `FR-FRANCHISE` | An invoice under the franchise charges no VAT |
+| `FR-CREDIT-NOTE` | A credit note cites the invoice it corrects and its date |
+| `FR-CURRENCY` | Invoices are in euros |
+| `FR-NUMBER`, `FR-VAT-RATE`, `FR-DECIMALS`, `FR-DATE` | The invoice number format, the VAT rates, the decimals of quantities and prices, the years |
+| `FR-SELLER-ADDRESS`, `FR-BUYER-ADDRESS` | The electronic addresses (scheme 0225, from the SIREN) of the French B2B flow |
 
 These are this crate's own checks, not the full "BR-FR" schematron of the French flow (published by
 the FNFE-MPE with the XP Z12-012 standard). What you issue is also validated against that schematron
 in CI (below). `FacturX::inspect` checks a received invoice with the `FR-*` rules only; with the
-feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.4.0.04 on it too
-([docs/receive.md](docs/receive.md)).
+feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.4.0.04 on it too.
 
-## Standards and scope
+## Standards and compliance
 
 - EN 16931-1:2017+A1:2019, embedded as Factur-X profile EN 16931 (`factur-x.xml`,
   `/AFRelationship /Alternative`, Factur-X XMP) in a PDF/A-3b.
@@ -201,16 +288,30 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   `B2BINT`, `B2C`), the billing framework BT-23 (`B1`/`S1`/`M1`, `B2`/`S2`/`M2` already paid,
   `B4`/`S4`/`M4` after a deposit), and the mentions `AAB`, `PMD` and `PMT` as EN 16931 notes
   (BT-22).
-- Validated in CI, one PDF per case, with no finding at all: by
-  [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 (veraPDF, the Factur-X 1.09.2
-  schematron and BR-FR Flux 2 v1.3.0), and by
-  [einvoice-validator](https://crates.io/crates/einvoice-validator) 0.4.0 against the version in
-  force since October 2026, the FNFE-MPE schematron FR CTC 1.4.0.04 (rule sets
-  `fr-ctc-factur-x-en16931` and `fr-ctc-cii-en16931`).
-- Out of scope: transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED
-  profiles.
+- Validated in CI, one PDF per case, with no finding at all:
 
-## Agents
+  | Validator | What it checks |
+  |---|---|
+  | [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 | veraPDF (PDF/A-3b), the Factur-X 1.09.2 schematron, BR-FR Flux 2 v1.3.0 |
+  | [einvoice-validator](https://crates.io/crates/einvoice-validator) 0.4.0 | The version in force since October 2026: the FNFE-MPE schematron FR CTC 1.4.0.04 (rule sets `fr-ctc-factur-x-en16931` and `fr-ctc-cii-en16931`) |
+
+  The cases: the demo invoice above, goods with delivery, mixed goods and services, Réunion, a
+  private customer, a credit note, a deposit, a credit note on a deposit, a final invoice after one and
+  after two deposits, the franchise, an intra-community supply, an EU reverse charge, a French
+  reverse charge, VAT on debits, an invoice paid in full.
+
+## Feature flags
+
+| Feature | Default | Gates |
+|---|---|---|
+| `pdf` | yes | `FacturX::pdf`, `pdf_with`, `archive`, `mail`, `InvoicePdf` and the Typst rendering |
+| `database` | no | `FacturX::next_number` and the migration of the `facturx_sequences` table |
+| `official-rules` | no | `OfficialRules` and `laravel facturx:rules`: the official French rules on received invoices |
+
+Without `pdf`, `prepare`, `xml`, `embed` and `inspect` remain. An application that only receives
+invoices needs no rendering: `default-features = false, features = ["official-rules"]`.
+
+## For coding agents
 
 The package ships its docs for coding agents:
 
@@ -235,6 +336,11 @@ disk and the mailer, testing real numbering on in-memory SQLite, and the notes o
 cargo test --all-features
 cargo run --example demo --all-features   # writes a sample PDF and PNG to target/demo
 ```
+
+## Scope
+
+It produces and checks invoices; it does not transmit them to a plateforme agréée. Out of scope:
+transmission through a *plateforme agréée*, and the MINIMUM, BASIC and EXTENDED profiles.
 
 ## License
 
