@@ -1,12 +1,16 @@
 # Plateforme agréée
 
-Only a *plateforme agréée* (PA) transmits invoices to the administration and to the buyer's
-platform. The package talks to yours through the standard API of AFNOR XP Z12-013 (June 2026),
-annexes A (Flow Service) and B (Directory Service), version 1.3.0, as the FNFE-MPE publishes
-them. Your platform gives you its URLs and credentials; the package creates no account.
+Only a *plateforme agréée* (PA, formerly *plateforme de dématérialisation partenaire*, PDP)
+transmits invoices to the administration and to the buyer's platform. The package talks to yours
+through the standard API of AFNOR XP Z12-013, June 2026 edition: its OpenAPI annexes A (Flow
+Service) and B (Directory Service) are version 1.3.0, as the FNFE-MPE publishes them. Clients
+written for the earlier 1.2.0 annexes differ: 1.3.0 pages searches with a cursor and changed the
+directory routes. Your platform gives you its URLs and credentials; the package creates no account.
 
 A platform that offers only its own API is out of reach of this client. Ask yours whether it
-implements XP Z12-013: no rule obliges it to.
+implements XP Z12-013: no rule obliges it to. The client is tested against a platform faked from
+the annexes, not yet against a real one: run it on your platform's test environment before
+production.
 
 ## Configure
 

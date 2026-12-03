@@ -82,8 +82,8 @@ and on [`en16931`](https://crates.io/crates/en16931) and
 | 🧮 **Every document type** | Invoices, credit notes (avoirs), deposit invoices (acomptes) and final invoices, discounts per line or per invoice. |
 | 🔁 **Subscriptions** | The invoicing period and the contract, payment by SEPA direct debit (mandate, creditor identifier) or bank card. |
 | 🏪 **Marketplaces and mandates** | Paid through a marketplace (payee BG-10), issued by a third party under a billing mandate, self-billing (389, 261, 500). Invoices in any currency, VAT in euros. |
-| 📡 **Your plateforme agréée** | The AFNOR XP Z12-013 API: send, follow the acknowledgement, collect received invoices and statuses, query the directory. OAuth2 or token. |
-| 📊 **E-reporting and statuses** | Flux 10 (B2C sales per day, international invoices, payments) and CDAR statuses (212 Encaissée, 210 Refusée…), passing the official rules. |
+| 📡 **Your plateforme agréée** | The AFNOR XP Z12-013 API (June 2026 edition, the platforms formerly called PDP): send, follow the acknowledgement, collect received invoices and statuses, query the directory. OAuth2 or token. |
+| 📊 **E-reporting and statuses** | E-reporting (ereporting, flux 10: B2C sales per day, international invoices, payments) and CDAR statuses (212 Encaissée, 210 Refusée…), passing the official rules. |
 | 🗂️ **Gap-free numbering** | `F-2026-00042`, in your database, safe under concurrent requests on MySQL, MariaDB and PostgreSQL. |
 | 📬 **Archive and mail** | File the PDF on a Laravel disk, send it in French. |
 | 📥 **Received invoices** | Factur-X, ZUGFeRD, CII or UBL, checked against EN 16931 and the French rules, and against the official FNFE-MPE schematron with `official-rules`. |
@@ -234,12 +234,19 @@ invoice.paid(total).due(paid_on).payment(Payment::intermediary("Place SAS", Some
 invoice.issued_by("Place SAS"); // « Facture établie par Place SAS au nom et pour le compte de … »
 // Self-billing: your company buys and issues for its supplier, the service's seller.
 FacturX::new(supplier, settings).pdf(&invoice.self_billed()).await?; // 389, « Autofacturation »
+// In US dollars: the ECB's rate on the day VAT is due, and the VAT total is also given in euros.
+invoice.currency("USD").exchange_rate(dec!(1.0823));
 ```
+
+One application can invoice for several sellers (a SaaS, a marketplace): build one service per
+seller with `FacturX::new(seller, settings)` instead of the `.env` one, each with its own number
+prefixes ([docs/setup.md](docs/setup.md#several-sellers)).
 
 ### Plateforme agréée
 
-[docs/platform.md](docs/platform.md): the AFNOR XP Z12-013 API, configured by
-`FACTURX_PLATFORM_*`.
+[docs/platform.md](docs/platform.md): the AFNOR XP Z12-013 API (June 2026 edition, OpenAPI
+annexes A and B version 1.3.0), configured by `FACTURX_PLATFORM_*`. Ask your platform whether it
+offers this API: no rule obliges it to.
 
 ```rust
 let sent = platform.send(&Document::invoice(&pdf)).await?;       // POST /v1/flows, with its SHA-256
@@ -253,7 +260,10 @@ let lines = platform.directory_lines("222222226", None).await?;   // where a com
 
 ### E-reporting and life-cycle statuses
 
-[docs/ereporting.md](docs/ereporting.md) and [docs/statuses.md](docs/statuses.md).
+[docs/ereporting.md](docs/ereporting.md) and [docs/statuses.md](docs/statuses.md). Some
+platforms build the e-reporting from what you send them: ask yours before producing the files.
+The « Encaissée » status is owed only for services whose VAT is due on payment: a seller of
+goods, or under VAT on debits, sends none.
 
 ```rust
 let mut report = TransactionsReport::new(declarant, sender, start, end);
@@ -382,8 +392,9 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
 - E-reporting files (flux 10) and life-cycle statuses (CDAR) pass the FR CTC 1.4.0.04 rule sets
   `fr-ctc-flux10` and `fr-ctc-cdar` (which checks the CDAR D22B XSD) with no finding, in CI; the
   flux 10 files also pass the DGFiP's XSD (external specifications v3.2).
-- The platform client follows the OpenAPI of XP Z12-013 (annexes A and B, v1.3.0); it is tested
-  against a platform faked from it.
+- The platform client follows the OpenAPI of XP Z12-013, June 2026 edition (annexes A and B,
+  version 1.3.0, as the FNFE-MPE publishes them); it is tested against a platform faked from them.
+  It has not been run against a real platform yet: try it on your platform's sandbox first.
 
 ## Feature flags
 

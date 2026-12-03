@@ -20,6 +20,19 @@ months: ask your platform):
 | `TransactionsReport` | 10.1, 10.3 | international invoices; B2C sales per day, currency and category |
 | `PaymentsReport` | 10.2, 10.4 | payments of international invoices; B2C payments per day and rate |
 
+## Before you write one
+
+- **Ask your platform first.** Many platforms build the e-reporting themselves from the invoices
+  and the payment data you send them, or from a CSV of your till. Write the files with this
+  package when your platform takes them ready-made (syntax `FRR`), or when you want to check what
+  it will declare.
+- **Payments are owed only where VAT is due on payment**: services (without the option for VAT
+  on debits) and deposits. A shop that sells goods reports its B2C sales, but no payments.
+- **What goes where**: a sale to a private person is B2C (10.3); a sale to a business established
+  abroad, in French Guiana or in Mayotte is international (10.1); a sale to a business established
+  in France is neither, it is an e-invoice. `TransactionsReport::invoice` sorts them for you and
+  refuses the last kind (`FX-REPORT-SCOPE`).
+
 ## Transactions
 
 ```rust
