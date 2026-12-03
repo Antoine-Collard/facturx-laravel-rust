@@ -111,14 +111,19 @@ jobs:
           java-version: "21"
       - name: einvoice-validator agrees with Saxon-HE, finding for finding
         run: |
-          base=https://repo1.maven.org/maven2
-          curl -sSL -o saxon.jar $base/net/sf/saxon/Saxon-HE/12.10/Saxon-HE-12.10.jar
-          curl -sSL -o xmlresolver.jar $base/org/xmlresolver/xmlresolver/5.3.3/xmlresolver-5.3.3.jar
+          # Maven fetches the jars from Maven Central and checks their published checksums; the
+          # SHA-256 pinned below checks them again.
+          for artifact in net.sf.saxon:Saxon-HE:12.10 org.xmlresolver:xmlresolver:5.3.3; do
+            mvn -B -q dependency:get -Dartifact=$artifact -Dtransitive=false
+          done
+          mkdir -p jars
+          cp ~/.m2/repository/net/sf/saxon/Saxon-HE/12.10/Saxon-HE-12.10.jar jars/
+          cp ~/.m2/repository/org/xmlresolver/xmlresolver/5.3.3/xmlresolver-5.3.3.jar jars/
           sha256sum -c - <<'EOF'
-          b571af282f25d7301059f788b9a149aab8b5cdc14ef3d212dc5425d3dcbb9a97  saxon.jar
-          1fe4d5b92f708dcdb82dbce12919e0171e6b5ca62c6dca6220483625098feb5f  xmlresolver.jar
+          b571af282f25d7301059f788b9a149aab8b5cdc14ef3d212dc5425d3dcbb9a97  jars/Saxon-HE-12.10.jar
+          1fe4d5b92f708dcdb82dbce12919e0171e6b5ca62c6dca6220483625098feb5f  jars/xmlresolver-5.3.3.jar
           EOF
-          python3 .github/differential.py --xml target/conformance/xml --work target/differential --saxon-classpath saxon.jar:xmlresolver.jar
+          python3 .github/differential.py --xml target/conformance/xml --work target/differential --saxon-classpath jars/Saxon-HE-12.10.jar:jars/xmlresolver-5.3.3.jar
 
   test:
     runs-on: ubuntu-latest
