@@ -72,8 +72,11 @@
 //! EN 16931 rules of [`en16931`] and, for a French seller or buyer, the French rules of [`french`]
 //! (codes `FR-*`: identifiers, VAT numbers and rates, number format, decimals, dates, currency,
 //! directory addresses, due date, franchise). Those are this crate's own checks, not the full
-//! "BR-FR" schematron of the French flow (FNFE-MPE, XP Z12-012): run its current version too when
-//! a received invoice must meet every rule of the French flow.
+//! "BR-FR" schematron of the French flow (FNFE-MPE, XP Z12-012).
+//!
+//! With the feature `official-rules`, `OfficialRules::inspect` runs that schematron too, in its
+//! version 1.4.0.04 (pure Rust, no Java), when a received invoice must meet every rule of the
+//! French flow; `laravel facturx:rules` downloads it once from its publisher.
 //!
 //! # Configuration
 //!
@@ -133,7 +136,9 @@ pub use model::{
 pub use provider::FacturXServiceProvider;
 #[cfg(feature = "pdf")]
 pub use service::InvoicePdf;
-pub use service::{FacturX, Inspection, Prepared};
+#[cfg(feature = "official-rules")]
+pub use service::OfficialRules;
+pub use service::{FacturX, Inspection, Official, OfficialFinding, OfficialReport, Prepared};
 
 pub use en16931;
 pub use en16931::Date;

@@ -41,4 +41,4 @@ Read the page of the task in `references/`; the index is `references/llms.txt`. 
 - Every error starts with a code (`Error::code()`) and ends with an `À faire :` line: apply it, then retry.
 - Tests use `app.swap(FacturX::fake())`; `archive` and `mail` also need `laravel::storage::fake("local")` and `laravel::mail::fake()`.
 
-Run `laravel facturx:check <file>` on a received invoice.
+Run `laravel facturx:check <file>` on a received invoice. When it must meet every rule of the French flow (the official BR-FR schematron of the FNFE-MPE), enable the feature `official-rules`, run `laravel facturx:rules` once, then use `OfficialRules::inspect` (`references/receive.md`).

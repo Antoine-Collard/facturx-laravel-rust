@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.99
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --features pdf,database,laravel-rust/database-sqlite
+      - run: cargo check --features pdf,database,official-rules,laravel-rust/database-sqlite
 
   # Numbering on the database servers an application may use, with requests taking numbers at once.
   numbering-servers:
@@ -74,6 +74,35 @@ jobs:
           FACTURX_TEST_DATABASE_URL: ${{ matrix.url }}
           FACTURX_REQUIRE_SERVER: "1"
 
+  # The rules of the French flow as the FNFE-MPE publishes them (schematron FR CTC 1.4.0.04,
+  # XP Z12-012), newer than the BR-FR rules Mustang ships. einvoice-validate downloads the
+  # package from fnfe-mpe.org and checks it against the SHA-256 it pins.
+  official-rules:
+    runs-on: ubuntu-latest
+    env:
+      EINVOICE_VALIDATOR_CACHE: ${{ github.workspace }}/target/einvoice
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install einvoice-cli --version 0.4.0 --locked
+      - run: einvoice-validate rules fetch fr-ctc
+      - name: Every issued invoice passes the French rules, with no finding at all
+        run: |
+          cargo run -q --example demo --all-features
+          cargo run -q --example conformance --all-features
+          failed=0
+          for rules in fr-ctc-factur-x-en16931 fr-ctc-cii-en16931; do
+            # Exits non-zero on an invalid file; the script below says why.
+            einvoice-validate --rules $rules --format json target/demo/F-2026-00042.pdf target/conformance/*.pdf > $rules.json || true
+            python3 .github/official_rules.py $rules.json || failed=1
+          done
+          exit $failed
+      - name: OfficialRules on received invoices
+        run: cargo test --features official-rules,pdf --test official_rules
+        env:
+          FACTURX_REQUIRE_RULES: "1"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -88,7 +117,7 @@ jobs:
       - run: cargo test --all-features
       - run: cargo test --no-default-features
       - name: Documentation, with the features docs.rs builds
-        run: cargo doc --no-deps --features pdf,database,laravel-rust/database-sqlite
+        run: cargo doc --no-deps --features pdf,database,official-rules,laravel-rust/database-sqlite
         env:
           RUSTDOCFLAGS: -D warnings
       - name: Files of the published package

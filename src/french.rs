@@ -146,7 +146,7 @@ pub(crate) const FRENCH_COUNTRIES: [&str; 6] = ["FR", "GP", "MQ", "GF", "RE", "Y
 /// overseas departments and collectivities, September 2025).
 pub(crate) const E_INVOICING_COUNTRIES: [&str; 4] = ["FR", "GP", "MQ", "RE"];
 
-fn is_french(party: &Party) -> bool {
+pub(crate) fn is_french(party: &Party) -> bool {
     party
         .address
         .country
