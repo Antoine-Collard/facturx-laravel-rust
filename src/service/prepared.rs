@@ -1,6 +1,5 @@
 use en16931::Validated;
 use en16931::profiles::En16931;
-use en16931_formats::Syntax;
 use en16931_formats::zugferd::{self, EmbedOptions};
 
 use crate::error::Error;
@@ -36,10 +35,13 @@ impl Prepared {
         &self.view
     }
 
-    /// The invoice as UN/CEFACT CII XML: the `factur-x.xml` a hybrid PDF carries.
+    /// The invoice as UN/CEFACT CII XML: the `factur-x.xml` a hybrid PDF carries, byte for byte.
+    ///
+    /// It follows the Factur-X schema, which names every deposit invoice of a final invoice in
+    /// BG-3; strict CII D16B allows one.
     #[must_use]
     pub fn xml(&self) -> String {
-        en16931_formats::write(&self.proof, Syntax::Cii).xml
+        zugferd::payload(&self.proof).xml
     }
 
     /// Embeds the invoice into a PDF/A-3 you rendered yourself.

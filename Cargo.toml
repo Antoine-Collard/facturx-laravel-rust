@@ -1,6 +1,6 @@
 [package]
 name = "facturx-laravel-rust"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "French e-invoicing for Laravel Rust (laravel-rust): Factur-X / ZUGFeRD PDF/A-3 e-invoices for France (facture électronique), checked against EN 16931 (en16931) and the French BR-FR rules, with credit notes, deposits, gap-free numbering, and validation of received e-invoices against the official schematron"
@@ -28,8 +28,8 @@ official-rules = ["dep:einvoice-validator"]
 
 [dependencies]
 einvoice-validator = { version = "0.4.0", optional = true, default-features = false, features = ["pdf", "fetch"] }
-en16931 = { version = "0.11.0", features = ["serde"] }
-en16931-formats = { version = "0.11.0", default-features = false, features = ["cii", "zugferd"] }
+en16931 = { version = "0.12.0", features = ["serde"] }
+en16931-formats = { version = "0.12.0", default-features = false, features = ["cii", "zugferd"] }
 laravel-rust = { version = "0.1.4", default-features = false }
 rust_decimal = { version = "1.43", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }

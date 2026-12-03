@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-12-03)
+
+- Breaking: `en16931` and `en16931-formats` 0.12, which this crate re-exports (`en16931`,
+  `en16931_formats`, `Inspection::received`). Their changes are listed in their changelog (Peppol
+  BIS Billing 3.1.0 among them).
+- A final invoice names every deposit invoice it deducts in BG-3, in its PDF and in
+  `FacturX::xml`, which is now the PDF's `factur-x.xml` byte for byte; the note « Factures
+  d'acompte reprises » that stood in for it is gone. A received Factur-X PDF that cites several
+  is read. The same XML received alone, as CII, is still held to D16B's single reference by
+  `en16931-formats`; the official French rules accept it.
+
 ## 0.1.2 (2026-12-03)
 
 - Feature `official-rules`: `OfficialRules::inspect` runs the official rules of the French flow on

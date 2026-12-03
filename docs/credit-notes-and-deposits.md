@@ -49,11 +49,10 @@ and 21). Its other option, deducting the deposit as an amount already paid (BT-1
 deposit's VAT a second time: never use `.paid(..)` for a deposit. The final invoice carries the
 billing framework `B4`, `S4` or `M4` and names the deposit invoice with its date (BG-3).
 
-With several deposit invoices, the standard wants every one in BG-3, and the Factur-X schema allows
-it. `en16931-formats` 0.11 writes only the first there, so this version names every deposit invoice
-on its own line and in a note (« Factures d'acompte reprises : … »). The amounts and the VAT are
-right either way. A fix for `en16931-formats` is proposed upstream; once it is released, every
-deposit invoice goes in BG-3.
+With several deposit invoices, every one is named in BG-3, as the standard wants and the Factur-X
+schema allows, and each comes back on its own line. `FacturX::xml` returns that same XML: the
+French rules accept it, but a reader that holds a CII file alone to the stricter D16B schema
+refuses the second reference (`en16931-formats` does): send the PDF.
 
 A deposit of 500 € excluding VAT at 20 %, on a mission of 1 500 € excluding VAT: the final invoice
 charges 1 000 € excluding VAT and 200 € of VAT, and asks for 1 200 €.

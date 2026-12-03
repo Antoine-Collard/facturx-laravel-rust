@@ -2,7 +2,7 @@
 
 use en16931::Date;
 
-use crate::format::{french_date, money};
+use crate::format::money;
 use crate::identifiers::is_blank;
 use crate::model::{
     Customer, DEFAULT_EARLY_PAYMENT_DISCOUNT, DEFAULT_LATE_PENALTIES,
@@ -103,21 +103,6 @@ pub(crate) fn mentions(settings: &Settings, invoice: &Invoice) -> Vec<Mention> {
     // only the documents it moves the VAT of.
     if settings.vat_on_debits && !settings.vat_franchise {
         mentions.push(Mention::plain(VAT_ON_DEBITS));
-    }
-    // `en16931-formats` 0.11 writes a single earlier invoice in BG-3: several deposit invoices are
-    // all named here.
-    let mut deposits: Vec<String> = Vec::new();
-    for deposit in &invoice.deposits {
-        let named = format!("{} du {}", deposit.number, french_date(deposit.date));
-        if !deposits.contains(&named) {
-            deposits.push(named);
-        }
-    }
-    if deposits.len() > 1 {
-        mentions.push(Mention::plain(format!(
-            "Factures d'acompte reprises : {}",
-            deposits.join(", ")
-        )));
     }
     if let Some(paid) = invoice.paid
         && !invoice.coded_notes.iter().any(|note| note.subject == PAI)
