@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.2 (unreleased)
+## 0.1.2 (2026-12-03)
 
 - Feature `official-rules`: `OfficialRules::inspect` runs the official rules of the French flow on
   a received invoice, the FNFE-MPE schematron FR CTC 1.4.0.04 (XP Z12-012), with
