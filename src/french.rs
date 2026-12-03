@@ -467,6 +467,14 @@ fn check_dates(invoice: &Invoice, issues: &mut Vec<Issue>) {
             "de livraison ou de prestation",
             invoice.delivery.as_ref().and_then(|d| d.date),
         ),
+        (
+            "de début de période",
+            invoice.invoicing_period.as_ref().and_then(|p| p.start),
+        ),
+        (
+            "de fin de période",
+            invoice.invoicing_period.as_ref().and_then(|p| p.end),
+        ),
     ];
     dates.extend(
         invoice

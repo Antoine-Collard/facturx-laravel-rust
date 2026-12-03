@@ -3,8 +3,8 @@
 use std::fmt;
 
 use en16931::invoice::{
-    Code, Delivery, DocumentAllowanceCharge, LineAllowanceCharge, LineVat, Party,
-    PaymentInstructions, PostalAddress, PrecedingInvoice, PriceDetails,
+    Code, Delivery, DocumentAllowanceCharge, LineAllowanceCharge, LineVat, Party, PaymentCard,
+    PaymentInstructions, PaymentMeans, PostalAddress, PrecedingInvoice, PriceDetails,
 };
 use en16931::reconcile::Reconciler;
 use en16931::validation::rules::xrechnung::is_valid_iban;
@@ -17,11 +17,12 @@ use rust_decimal::Decimal;
 use crate::error::Error;
 use crate::format::{french_date, french_number};
 use crate::identifiers::{
-    ADDRESS_SCHEME, FRANCHISE_CODE, SIREN_SCHEME, SIRET_SCHEME, is_blank, normalize,
+    ADDRESS_SCHEME, FRANCHISE_CODE, SIREN_SCHEME, SIRET_SCHEME, is_blank,
+    is_valid_sepa_creditor_id, normalize,
 };
 use crate::mentions::{self, Mention};
 use crate::model::{
-    Address, Customer, Discount, Exemption, Invoice, Kind, Line, Nature, Seller, Settings,
+    Address, Customer, Discount, Exemption, Invoice, Kind, Line, Nature, Payment, Seller, Settings,
 };
 
 /// UNTDID 5189 allowance reason code: discount.
@@ -216,6 +217,8 @@ fn check_kind(invoice: &Invoice) -> Result<(), Error> {
         Some("un avoir ne porte pas de montant déjà payé (paid) : son montant est dû au client")
     } else if invoice.is_credit_note() && invoice.due_date.is_some() {
         Some("un avoir n'a pas d'échéance (due_date)")
+    } else if invoice.is_credit_note() && invoice.payment.is_some() {
+        Some("un avoir ne se règle pas par le client : retirez .payment(..)")
     } else if !invoice.is_credit_note() && invoice.corrects.is_some() {
         Some(
             "seul un avoir cite la facture qu'il corrige (corrects) : pour corriger une facture, émettez un avoir avec Invoice::credit_note, puis une nouvelle facture",
@@ -825,6 +828,15 @@ fn complete(
             invoice.issue_date
         });
         out.payment_terms = Some(format!("Facture acquittée le {}", french_date(paid_on)));
+        // Paid by card: the invoice says how. A transfer leaves nothing to state, and a direct debit
+        // has nothing left to debit.
+        match &invoice.payment {
+            Some(Payment::Card { .. }) => {
+                out.payment = Some(payment_instructions(seller, invoice)?);
+            }
+            Some(Payment::DirectDebit { .. }) => return Err(nothing_to_debit(invoice)),
+            _ => {}
+        }
     }
     // Nothing to pay without a payment: a total of zero, or deposits that cover everything. It
     // falls due on its date, and has no account to pay into.
@@ -832,24 +844,29 @@ fn complete(
     if nothing_due {
         out.due_date = Some(invoice.issue_date);
         out.payment_terms = Some("Aucun montant à régler".to_owned());
+        if matches!(invoice.payment, Some(Payment::DirectDebit { .. })) {
+            return Err(nothing_to_debit(invoice));
+        }
     }
     if !invoice.is_credit_note() && !paid_in_full && !nothing_due {
         let due = due_date(settings, invoice)?;
         out.due_date = Some(due);
-        out.payment_terms = Some(format!("Paiement au plus tard le {}", french_date(due)));
-
-        if let Some(iban) = &seller.iban {
-            if !is_valid_iban(iban) {
-                return Err(Error::Input(format!(
-                    "[FX-IBAN] FACTURX_IBAN « {iban} » n'est pas un IBAN valide (clé de contrôle fausse). Corrigez-le dans .env, ou le champ iban du Seller si le service est construit dans le code."
-                )));
+        out.payment_terms = Some(match &invoice.payment {
+            // The invoice tells the customer when the account is debited: the pre-notification a
+            // SEPA direct debit owes.
+            Some(Payment::DirectDebit { .. }) => {
+                format!("Prélèvement SEPA le {}", french_date(due))
             }
-            let mut payment =
-                PaymentInstructions::sepa_credit_transfer(normalize(iban), seller.bic.as_deref());
-            payment.remittance_information = Some(invoice.number.clone());
-            out.payment = Some(payment);
+            _ => format!("Paiement au plus tard le {}", french_date(due)),
+        });
+        // Without an account, a transfer is not described: the customer is told how to pay
+        // elsewhere.
+        if seller.iban.is_some() || invoice.payment.is_some() {
+            out.payment = Some(payment_instructions(seller, invoice)?);
         }
     }
+
+    contract_and_period(out, invoice)?;
 
     // BT-72, the date of the sale or of the service, is a mandatory mention in France; see
     // `delivery_date` for the documents that state another date or none.
@@ -894,4 +911,106 @@ fn complete(
         .map(DocumentReference::new);
     out.buyer_reference.clone_from(&invoice.buyer_reference);
     Ok(())
+}
+
+/// BT-12, the contract, and BG-14, the period the invoice covers.
+fn contract_and_period(out: &mut en16931::Invoice, invoice: &Invoice) -> Result<(), Error> {
+    out.contract_reference = invoice.contract.as_deref().map(DocumentReference::new);
+    if let Some(period) = invoice.period {
+        if period.end < period.start {
+            return Err(Error::Input(format!(
+                "[FX-PERIOD] Facture {} : la période se termine le {}, avant son début le {}. Corrigez .period(début, fin).",
+                invoice.number,
+                french_date(period.end),
+                french_date(period.start)
+            )));
+        }
+        out.invoicing_period = Some(en16931::invoice::Period {
+            start: Some(period.start),
+            end: Some(period.end),
+        });
+    }
+    Ok(())
+}
+
+fn nothing_to_debit(invoice: &Invoice) -> Error {
+    Error::Input(format!(
+        "[FX-PAYMENT] Facture {} : il ne reste rien à payer, donc rien à prélever. Retirez .payment(Payment::direct_debit(..)), ou le montant déjà payé (paid).",
+        invoice.number
+    ))
+}
+
+/// BG-16: the transfer to the seller's account, the direct debit of the customer's, or the card.
+fn payment_instructions(seller: &Seller, invoice: &Invoice) -> Result<PaymentInstructions, Error> {
+    match invoice.payment.as_ref().unwrap_or(&Payment::Transfer) {
+        Payment::Transfer => {
+            let Some(iban) = &seller.iban else {
+                return Err(Error::Input(format!(
+                    "[FX-PAYMENT] Facture {} : un paiement par virement demande le compte du vendeur. Renseignez FACTURX_IBAN dans .env.",
+                    invoice.number
+                )));
+            };
+            if !is_valid_iban(&normalize(iban)) {
+                return Err(Error::Input(format!(
+                    "[FX-IBAN] FACTURX_IBAN « {iban} » n'est pas un IBAN valide (clé de contrôle fausse). Corrigez-le dans .env, ou le champ iban du Seller si le service est construit dans le code."
+                )));
+            }
+            let mut payment =
+                PaymentInstructions::sepa_credit_transfer(normalize(iban), seller.bic.as_deref());
+            payment.remittance_information = Some(invoice.number.clone());
+            Ok(payment)
+        }
+        Payment::DirectDebit {
+            mandate,
+            debtor_iban,
+        } => {
+            let Some(creditor) = seller
+                .sepa_creditor_id
+                .as_deref()
+                .filter(|id| is_valid_sepa_creditor_id(id))
+            else {
+                return Err(Error::Input(format!(
+                    "[FX-CREDITOR-ID] Facture {} : un prélèvement SEPA demande l'identifiant créancier SEPA (ICS) du vendeur. Renseignez FACTURX_SEPA_CREDITOR_ID dans .env (FR72ZZZ123456), tel que votre banque l'a attribué.",
+                    invoice.number
+                )));
+            };
+            if is_blank(mandate) {
+                return Err(Error::Input(format!(
+                    "[FX-MANDATE] Facture {} : donnez la référence du mandat de prélèvement signé par le client (Payment::direct_debit(mandat, iban)).",
+                    invoice.number
+                )));
+            }
+            if !is_valid_iban(&normalize(debtor_iban)) {
+                return Err(Error::Input(format!(
+                    "[FX-DEBTOR-IBAN] Facture {} : « {debtor_iban} » n'est pas un IBAN valide pour le compte à prélever. Donnez l'IBAN du mandat signé par le client.",
+                    invoice.number
+                )));
+            }
+            Ok(PaymentInstructions::sepa_direct_debit(
+                mandate.trim(),
+                normalize(creditor),
+                normalize(debtor_iban),
+            ))
+        }
+        Payment::Card { last_digits } => {
+            if let Some(digits) = last_digits
+                && !(digits.len() == 4 && digits.chars().all(|c| c.is_ascii_digit()))
+            {
+                return Err(Error::Input(format!(
+                    "[FX-CARD] Facture {} : « {digits} » n'est pas la fin d'un numéro de carte. Donnez ses 4 derniers chiffres, jamais le numéro complet.",
+                    invoice.number
+                )));
+            }
+            Ok(PaymentInstructions {
+                means_code: Some(Code::new("48")),
+                means: last_digits.as_ref().map(|digits| {
+                    PaymentMeans::Card(PaymentCard {
+                        primary_account_number: Some(digits.clone()),
+                        holder_name: None,
+                    })
+                }),
+                ..PaymentInstructions::default()
+            })
+        }
+    }
 }

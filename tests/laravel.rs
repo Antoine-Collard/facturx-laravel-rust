@@ -280,6 +280,18 @@ async fn an_invalid_iban_stops_the_application_from_booting() {
 }
 
 #[laravel::test]
+async fn an_invalid_sepa_creditor_id_stops_the_application_from_booting() {
+    let dir = TempDir::new("invalid-creditor-id");
+
+    let error = boot_error(&dir, [("FACTURX_SEPA_CREDITOR_ID", "FR73ZZZ123456")]).await;
+
+    assert!(
+        error.contains("[FX-BOOT-CREDITOR-ID] FACTURX_SEPA_CREDITOR_ID"),
+        "{error}"
+    );
+}
+
+#[laravel::test]
 async fn a_prefix_that_cannot_start_a_number_stops_the_application_from_booting() {
     let dir = TempDir::new("invalid-prefix");
 

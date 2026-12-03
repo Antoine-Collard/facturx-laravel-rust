@@ -1,8 +1,9 @@
 //! Writes one Factur-X PDF per case into `target/conformance`, for an external validator such as
 //! Mustang: B2B services and goods, credit note, deposit, credit note on a deposit and final
 //! invoice, an invoice paid in full, VAT on debits with an early-payment discount, VAT franchise,
-//! reverse charge in France and in the EU, intra-community supply, a private customer and a
-//! business in Réunion.
+//! reverse charge in France and in the EU, intra-community supply, a private customer, a
+//! business in Réunion, and a month of subscription collected by direct debit or paid by card.
+//! The XML of each case goes to `target/conformance/xml`.
 //!
 //! `cargo run --example conformance --all-features`
 
@@ -12,7 +13,8 @@ use std::fs;
 use std::path::Path;
 
 use facturx_laravel_rust::{
-    Address, Customer, Date, Discount, Exemption, FacturX, Invoice, Line, Nature, Settings,
+    Address, Customer, Date, Discount, Exemption, FacturX, Invoice, Line, Nature, Payment, Seller,
+    Settings,
 };
 use laravel::testing::prelude::*;
 use rust_decimal::dec;
@@ -31,7 +33,50 @@ fn cases() -> Vec<Case> {
     let mut cases = business_cases();
     cases.extend(deposit_cases());
     cases.extend(vat_regime_cases());
+    cases.extend(subscription_cases());
     cases
+}
+
+/// A month of subscription under a contract: collected by SEPA direct debit, or paid by card.
+fn subscription_cases() -> Vec<Case> {
+    let today = support::today();
+    let collector = FacturX::new(
+        Seller {
+            sepa_creditor_id: Some("FR72ZZZ123456".to_owned()),
+            ..support::seller()
+        },
+        Settings::default(),
+    );
+    let month = |number: &str| {
+        Invoice::new(number, today, support::globex())
+            .nature(Nature::Services)
+            .line(Line::new(
+                "Abonnement Pro, décembre",
+                dec!(1),
+                dec!(49),
+                dec!(20),
+            ))
+            .contract("ABO-0007")
+            .period(date(2026, 12, 1), date(2026, 12, 31))
+    };
+    vec![
+        (
+            "subscription-direct-debit",
+            collector,
+            month("F-2026-00200").payment(Payment::direct_debit(
+                "MANDAT-0007",
+                "FR7630004000031234567890143",
+            )),
+        ),
+        (
+            "subscription-card-paid",
+            support::facturx(),
+            month("F-2026-00201")
+                .paid(dec!(58.80))
+                .due(today)
+                .payment(Payment::card_ending("4242")),
+        ),
+    ]
 }
 
 /// Ordinary B2B documents: services and goods, goods, credit note, paid in full, VAT on debits.
@@ -278,7 +323,9 @@ fn vat_regime_cases() -> Vec<Case> {
 
 fn main() -> laravel::Result<()> {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/conformance");
-    fs::create_dir_all(&out)?;
+    // The XML of each case too, as the PDF carries it, for validators that read XML only.
+    let xml = out.join("xml");
+    fs::create_dir_all(&xml)?;
     // Rendering reads the clock of the application it runs in.
     let app = Application::configure()
         .for_testing(out.to_str().expect("a UTF-8 path"))
@@ -287,6 +334,7 @@ fn main() -> laravel::Result<()> {
 
     runtime.block_on(app.scope(async || {
         for (name, facturx, invoice) in cases() {
+            fs::write(xml.join(format!("{name}.xml")), facturx.xml(&invoice)?)?;
             let pdf = facturx.pdf(&invoice).await?;
             let path = out.join(format!("{name}.pdf"));
             fs::write(&path, pdf.bytes())?;

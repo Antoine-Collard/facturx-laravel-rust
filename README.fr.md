@@ -35,6 +35,7 @@ Des factures Factur-X / ZUGFeRD en PDF/A-3, vérifiées selon EN 16931 et les r�
   - [Avoirs et acomptes](#avoirs-et-acomptes)
   - [Remises](#remises)
   - [Cas de TVA](#cas-de-tva)
+  - [Abonnements : période, prélèvement, carte](#abonnements--période-prélèvement-carte)
   - [Numérotation sans trou](#numérotation-sans-trou)
   - [Archivage et envoi par mail](#archivage-et-envoi-par-mail)
   - [Factures reçues](#factures-reçues)
@@ -75,6 +76,7 @@ dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931) et
 | 🔎 **Vérifiée avant d'exister** | SIREN, SIRET et numéros de TVA français, les règles françaises `FR-*`, puis EN 16931. Une facture refusée répond 422 avec `?`. |
 | 🔢 **Une seule source de vérité** | Totaux et TVA calculés une fois, taux par taux, en décimales exactes : le PDF affiche les nombres du XML. |
 | 🧮 **Tous les documents** | Factures, avoirs, factures d'acompte et factures finales, remises par ligne ou sur toute la facture. |
+| 🔁 **Abonnements** | La période de facturation et le contrat, le paiement par prélèvement SEPA (mandat, identifiant créancier) ou par carte bancaire. |
 | 🗂️ **Numérotation sans trou** | `F-2026-00042`, dans votre base, sûre sous requêtes simultanées sur MySQL, MariaDB et PostgreSQL. |
 | 📬 **Archivage et mail** | Le PDF rangé sur un disque Laravel, envoyé en français. |
 | 📥 **Factures reçues** | Factur-X, ZUGFeRD, CII ou UBL, vérifiées selon EN 16931 et les règles françaises, et selon le schématron officiel de la FNFE-MPE avec `official-rules`. |
@@ -87,6 +89,7 @@ dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931) et
 
 ```shell
 cargo add facturx-laravel-rust             # features : `pdf` (par défaut), `database`, `official-rules`
+# puis, pour prélever : FACTURX_SEPA_CREDITOR_ID dans .env (docs/subscriptions.md)
 cargo add rust_decimal --features macros   # la macro dec! des exemples
 ```
 
@@ -192,6 +195,26 @@ invoice.discount(Discount::percent(dec!(5)).reason("Remise partenaire")) // tout
 
 Une ligne à 0 % hors franchise doit avoir un motif : sinon le paquet la refuse.
 
+### Abonnements : période, prélèvement, carte
+
+[docs/subscriptions.md](docs/subscriptions.md)
+
+```rust
+let invoice = Invoice::new(number, date, customer)
+    .nature(Nature::Services)
+    .line(Line::new("Abonnement Pro, décembre", dec!(1), dec!(49), dec!(20)))
+    .contract("ABO-0007")                       // BT-12
+    .period(first_of_month, last_of_month)           // BG-14, imprimée « Période »
+    .payment(Payment::direct_debit("MANDAT-0007", customer_iban)); // FACTURX_SEPA_CREDITOR_ID
+// ou, débitée à la commande : .paid(total).due(charged_on).payment(Payment::card_ending("4242"))
+```
+
+| Paiement | XML | Imprimé |
+|---|---|---|
+| aucun, ou `Payment::Transfer` | code `58`, votre IBAN | IBAN, BIC, référence à rappeler |
+| `Payment::direct_debit(mandat, iban)` | code `59`, mandat, identifiant créancier, compte | date du prélèvement, compte masqué, mandat, identifiant créancier |
+| `Payment::card_ending("4242")` | code `48`, 4 derniers chiffres | « Payée par carte bancaire ···· 4242 » |
+
 ### Numérotation sans trou
 
 [docs/numbering.md](docs/numbering.md), feature `database` : prenez le numéro dans la transaction
@@ -244,6 +267,10 @@ laravel facturx:check --official facture.pdf
 let inspection = OfficialRules::load()?.inspect(&bytes); // ou injectez OfficialRules
 ```
 
+La FNFE-MPE publie ces règles en XSLT compilé pour Saxon. La CI les exécute avec Saxon-HE et avec
+`einvoice-validator` sur les factures de conformité et sur des variantes cassées une règle française
+à la fois, et exige les mêmes remarques des deux, règle par règle.
+
 ### Mise en page
 
 [docs/issue.md](docs/issue.md) : `laravel facturx:template` copie le gabarit Typst dans
@@ -295,11 +322,13 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   |---|---|
   | [Mustang](https://github.com/ZUGFeRD/mustangproject) 2.26.0 | veraPDF (PDF/A-3b), le schématron Factur-X 1.09.2, BR-FR Flux 2 v1.3.0 |
   | [einvoice-validator](https://crates.io/crates/einvoice-validator) 0.4.0 | La version en vigueur depuis octobre 2026 : le schématron FR CTC 1.4.0.04 de la FNFE-MPE (jeux `fr-ctc-factur-x-en16931` et `fr-ctc-cii-en16931`) |
+  | [Saxon-HE](https://www.saxonica.com/) 12.10 | Les mêmes feuilles FR CTC, exécutées par le moteur pour lequel elles sont compilées : ses remarques doivent être celles d'einvoice-validator, sur ces factures et sur des variantes cassées une règle française à la fois |
 
   Les cas : la facture de démonstration ci-dessus, des biens livrés, biens et services mêlés, La
   Réunion, un particulier, un avoir, un acompte, un avoir sur acompte, une facture finale après un
   puis après deux acomptes, la franchise, une livraison intracommunautaire, une autoliquidation
-  intra-UE, une autoliquidation française, la TVA sur les débits, une facture déjà payée.
+  intra-UE, une autoliquidation française, la TVA sur les débits, une facture déjà payée, un
+  abonnement prélevé, un abonnement payé par carte.
 
 ## Features Cargo
 

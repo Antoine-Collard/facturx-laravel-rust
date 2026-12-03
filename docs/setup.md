@@ -74,6 +74,7 @@ FACTURX_BIC=AGRIFRPPXXX
 | `FACTURX_SELLER_COUNTRY` | `FR` | ISO 3166-1 alpha-2 |
 | `FACTURX_IBAN` | | Payment by SEPA transfer; the checksum is verified at boot |
 | `FACTURX_BIC` | | With the IBAN |
+| `FACTURX_SEPA_CREDITOR_ID` | | The SEPA creditor identifier (ICS, BT-90) the bank assigned, `FR72ZZZ123456`: needed to invoice by direct debit (see `subscriptions.md`); checked at boot |
 | `FACTURX_PAYMENT_DAYS` | `30` | Due date when an invoice states none. For a French business customer, a due date past 60 days after the invoice, or 45 days end of month, is refused (`FX-DUE-DATE-LIMIT`, Code de commerce, art. L441-10) unless the invoice states a sector derogation with `.derogatory_payment_term()` (art. L441-11) |
 | `FACTURX_VAT_FRANCHISE` | `false` | Micro-business under the VAT franchise: no VAT |
 | `FACTURX_VAT_FRANCHISE_MENTION` | `DEFAULT_VAT_FRANCHISE_MENTION` | A franchise mention of your own. By default the invoice date decides: "TVA non applicable, art. 293 B du code général des impôts" before 2027, "TVA non applicable, art. L. 233-3 du code des impositions sur les biens et services" from 1 January 2027 (see `vat-regimes.md`) |
@@ -87,9 +88,9 @@ FACTURX_BIC=AGRIFRPPXXX
 | `FACTURX_DISK` | `local` | Disk `archive` files the PDFs on |
 | `FACTURX_DIRECTORY` | `factures` | Directory on that disk, then one per year |
 
-The application refuses to boot on a SIREN, SIRET or IBAN whose check digit is wrong, or an electronic
-address that is not the SIREN or the SIREN followed by `_` (`FX-BOOT-SIREN`, `FX-BOOT-SIRET`, `FX-BOOT-IBAN`,
-`FX-BOOT-ADDRESS`). An application that only receives invoices needs no seller at all.
+The application refuses to boot on a SIREN, SIRET, IBAN or SEPA creditor identifier whose check is
+wrong, or an electronic address that is not the SIREN or the SIREN followed by `_` (`FX-BOOT-SIREN`,
+`FX-BOOT-SIRET`, `FX-BOOT-IBAN`, `FX-BOOT-CREDITOR-ID`, `FX-BOOT-ADDRESS`). An application that only receives invoices needs no seller at all.
 A missing required variable is reported as `FX-SELLER` when the first invoice is issued.
 
 Outside an application, `FacturX::new(seller, settings)` builds the service from a `Seller` and
@@ -121,8 +122,9 @@ These are out of scope; an invoice that needs them must be issued another way.
   registered), whose sales go to e-reporting instead: the package addresses every French business
   through the directory.
 - A generic item name kept apart from its detail for professional secrecy (BT-153 and BT-154), a
-  project, contract or invoiced object reference (BT-11, BT-12, BT-18), an invoicing period (BG-14),
-  and any means of payment but a SEPA transfer.
+  project or invoiced object reference (BT-11, BT-18), a period per line (BG-26), and means of
+  payment other than a SEPA transfer, a SEPA direct debit and a bank card (cheque, cash, a non-SEPA
+  transfer).
 - A balance in the customer's favour on an invoice: issue a credit note.
 - Arrhes, which are outside the scope of VAT, and multi-purpose vouchers: neither is an invoice.
 

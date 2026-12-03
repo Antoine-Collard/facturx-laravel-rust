@@ -47,10 +47,12 @@
     label[Numéro], strong(f.number),
     label[Date], f.date,
     ..if f.delivery_date != "" { (label(f.delivery_label), f.delivery_date) },
+    ..if f.period != "" { (label[Période], f.period) },
     ..if f.due_date != "" {
       (label(if f.paid_in_full { "Payée le" } else { "Échéance" }), f.due_date)
     },
     ..if f.purchase_order != "" { (label[Commande], f.purchase_order) },
+    ..if f.contract != "" { (label[Contrat], f.contract) },
     ..if f.corrects != "" { (label[Corrige la facture], f.corrects) },
   )),
 )

@@ -102,6 +102,23 @@ jobs:
         run: cargo test --features official-rules,pdf --test official_rules
         env:
           FACTURX_REQUIRE_RULES: "1"
+      # The French rules are XSLT compiled for Saxon. Saxon-HE runs the same stylesheets on the
+      # issued invoices and on variants broken one rule at a time: einvoice-validator, which
+      # OfficialRules uses, must report exactly the same findings.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: einvoice-validator agrees with Saxon-HE, finding for finding
+        run: |
+          base=https://repo1.maven.org/maven2
+          curl -sSL -o saxon.jar $base/net/sf/saxon/Saxon-HE/12.10/Saxon-HE-12.10.jar
+          curl -sSL -o xmlresolver.jar $base/org/xmlresolver/xmlresolver/5.3.3/xmlresolver-5.3.3.jar
+          sha256sum -c - <<'EOF'
+          b571af282f25d7301059f788b9a149aab8b5cdc14ef3d212dc5425d3dcbb9a97  saxon.jar
+          1fe4d5b92f708dcdb82dbce12919e0171e6b5ca62c6dca6220483625098feb5f  xmlresolver.jar
+          EOF
+          python3 .github/differential.py --xml target/conformance/xml --work target/differential --saxon-classpath saxon.jar:xmlresolver.jar
 
   test:
     runs-on: ubuntu-latest

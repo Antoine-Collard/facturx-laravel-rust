@@ -49,6 +49,15 @@ pub struct Invoice {
     /// The customer's own reference for the invoice (BT-10).
     #[serde(default)]
     pub buyer_reference: Option<String>,
+    /// The contract the invoice is issued under, a subscription for instance (BT-12).
+    #[serde(default)]
+    pub contract: Option<String>,
+    /// The period the invoice covers, a month of subscription for instance (BG-14).
+    #[serde(default)]
+    pub period: Option<Period>,
+    /// How the customer pays: a SEPA transfer to `FACTURX_IBAN` when absent.
+    #[serde(default)]
+    pub payment: Option<Payment>,
     /// The date of the sale or service, and the delivery address when it differs from billing.
     #[serde(default)]
     pub delivery: Option<Delivery>,
@@ -103,6 +112,9 @@ impl Invoice {
             derogatory_payment_term: false,
             purchase_order: None,
             buyer_reference: None,
+            contract: None,
+            period: None,
+            payment: None,
             delivery: None,
             exemption: None,
             paid: None,
@@ -211,6 +223,29 @@ impl Invoice {
     #[must_use]
     pub fn buyer_reference(mut self, reference: impl Into<String>) -> Self {
         self.buyer_reference = Some(reference.into());
+        self
+    }
+
+    /// Sets the contract the invoice is issued under (BT-12), a subscription number for instance.
+    #[must_use]
+    pub fn contract(mut self, reference: impl Into<String>) -> Self {
+        self.contract = Some(reference.into());
+        self
+    }
+
+    /// Sets the period the invoice covers (BG-14), from `start` to `end` included: a month of
+    /// subscription, a quarter of maintenance.
+    #[must_use]
+    pub fn period(mut self, start: Date, end: Date) -> Self {
+        self.period = Some(Period { start, end });
+        self
+    }
+
+    /// Sets how the customer pays: [`Payment::direct_debit`] or [`Payment::card`]. A SEPA transfer
+    /// to `FACTURX_IBAN` by default.
+    #[must_use]
+    pub fn payment(mut self, payment: Payment) -> Self {
+        self.payment = Some(payment);
         self
     }
 
@@ -343,9 +378,13 @@ impl Invoice {
             &mut self.customer.address.line2,
             &mut self.purchase_order,
             &mut self.buyer_reference,
+            &mut self.contract,
             &mut self.early_payment_discount,
         ] {
             tidy(field);
+        }
+        if let Some(Payment::Card { last_digits }) = &mut self.payment {
+            tidy(last_digits);
         }
         if let Some(address) = self.delivery.as_mut().and_then(|d| d.address.as_mut()) {
             tidy(&mut address.line2);
@@ -592,6 +631,65 @@ pub struct Delivery {
     pub address: Option<Address>,
     #[serde(default, deserialize_with = "crate::date::deserialize_option")]
     pub date: Option<Date>,
+}
+
+/// The period an invoice covers (BG-14), both days included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(missing_docs, reason = "the first and the last day")]
+pub struct Period {
+    pub start: Date,
+    pub end: Date,
+}
+
+/// How the customer pays (BG-16). In JSON, `{"method": "transfer"}`,
+/// `{"method": "direct_debit", "mandate": "…", "debtor_iban": "…"}` or
+/// `{"method": "card", "last_digits": "4242"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum Payment {
+    /// A SEPA credit transfer to the seller's account, `FACTURX_IBAN` (UNTDID 4461 code `58`).
+    Transfer,
+    /// A SEPA direct debit (code `59`) under the customer's mandate, from the customer's account,
+    /// by the seller as creditor `FACTURX_SEPA_CREDITOR_ID`.
+    DirectDebit {
+        /// The mandate reference the customer signed (BT-89).
+        mandate: String,
+        /// The account debited (BT-91), printed masked.
+        debtor_iban: String,
+    },
+    /// A bank card (code `48`): charged already on an invoice paid in full, or to be charged.
+    Card {
+        /// The last four digits of the card (BT-87), never its full number.
+        #[serde(default)]
+        last_digits: Option<String>,
+    },
+}
+
+impl Payment {
+    /// A SEPA direct debit under `mandate`, from the customer's `debtor_iban`.
+    #[must_use]
+    pub fn direct_debit(mandate: impl Into<String>, debtor_iban: impl Into<String>) -> Self {
+        Self::DirectDebit {
+            mandate: mandate.into(),
+            debtor_iban: debtor_iban.into(),
+        }
+    }
+
+    /// A bank card, its number unknown to the invoice.
+    #[must_use]
+    pub fn card() -> Self {
+        Self::Card { last_digits: None }
+    }
+
+    /// A bank card ending with `last_digits`, its last four digits.
+    #[must_use]
+    pub fn card_ending(last_digits: impl Into<String>) -> Self {
+        Self::Card {
+            last_digits: Some(last_digits.into()),
+        }
+    }
 }
 
 /// The invoice a credit note cancels or corrects.

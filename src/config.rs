@@ -47,6 +47,9 @@ pub struct FacturXConfig {
     pub iban: Option<String>,
     #[env("FACTURX_BIC")]
     pub bic: Option<String>,
+    /// The SEPA creditor identifier (ICS), to invoice by direct debit.
+    #[env("FACTURX_SEPA_CREDITOR_ID")]
+    pub sepa_creditor_id: Option<String>,
     #[env("FACTURX_PAYMENT_DAYS", default = 30)]
     pub payment_days: u16,
     #[env("FACTURX_VAT_FRANCHISE", default = false)]
@@ -125,6 +128,7 @@ impl FacturXConfig {
             phone: self.seller_phone.clone(),
             iban: self.iban.clone(),
             bic: self.bic.clone(),
+            sepa_creditor_id: self.sepa_creditor_id.clone(),
         })
     }
 
@@ -190,6 +194,7 @@ mod tests {
             seller_phone: None,
             iban: None,
             bic: None,
+            sepa_creditor_id: None,
             payment_days: 30,
             vat_franchise: false,
             vat_on_debits: false,
