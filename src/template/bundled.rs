@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::{env, fs, process};
 
-use typst_laravel::Typst;
+use crate::Typst;
 
 use super::TEMPLATE;
 

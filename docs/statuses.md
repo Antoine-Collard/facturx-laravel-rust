@@ -74,10 +74,25 @@ After a refusal, the seller cancels the invoice in its books with a credit note 
 
 ## Receive
 
-Statuses about your invoices come back through the platform:
-`platform.search(&FlowQuery::received_statuses())`, then `download`.
+Statuses about your invoices come back through the platform: search them, download each, and
+read it with `Received::read`:
+
+```rust
+use facturx_laravel_rust::status::Received;
+
+for flow in platform.search(&FlowQuery::received_statuses().updated_after(last_seen)).await? {
+    let bytes = platform.download(&flow.flow_id, DocType::Original).await?;
+    let status = Received::read(&bytes)?;
+    // status.invoice_number, status.code (210, 212, 213…), status.reason_code, status.comment
+    if status.is_rejection() {
+        // 213 Rejetée by a platform: the comment names the rule broken, such as BR-FR-21_BT-49
+    }
+}
+```
+
+A refused or rejected invoice is cancelled in your books with a credit note you do not send.
 
 ## Errors
 
 `FX-STATUS-PLATFORM`, `FX-STATUS-PARTY`, `FX-STATUS-ADDRESS`, `FX-STATUS-REASON`,
-`FX-STATUS-AMOUNT`: see `errors.md`.
+`FX-STATUS-AMOUNT`, `FX-STATUS-READ`: see `errors.md`.

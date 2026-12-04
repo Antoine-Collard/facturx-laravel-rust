@@ -31,10 +31,10 @@ fn main() -> laravel::Result<()> {
         let pdf = facturx.pdf(&invoice).await?;
         fs::write(out.join(pdf.filename()), pdf.bytes())?;
 
-        let png = typst_laravel::Typst::new(&resources)
+        let png = facturx_laravel_rust::Typst::new(&resources)
             .png("facturx.invoice", facturx.prepare(&invoice)?.view())
             .await?;
-        fs::write(out.join(format!("{}.png", pdf.number())), png.0)?;
+        fs::write(out.join(format!("{}.png", pdf.number())), png)?;
         println!("Written to {}", out.display());
         Ok(())
     }))

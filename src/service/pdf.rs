@@ -123,10 +123,10 @@ impl FacturX {
     pub async fn pdf(&self, invoice: &Invoice) -> laravel::Result<InvoicePdf> {
         let prepared = self.issue(invoice)?;
         let rendered = if self.issued.is_some() {
-            typst_laravel::Pdf(Vec::new())
+            Vec::new()
         } else if let Some(resources) = self.template_root()? {
             self.published
-                .get_or_init(|| typst_laravel::Typst::new(resources))
+                .get_or_init(|| crate::Typst::new(resources))
                 .archival(&self.settings.template, prepared.view())
                 .await?
         } else {
@@ -134,10 +134,10 @@ impl FacturX {
                 .archival(BUNDLED_TEMPLATE, prepared.view())
                 .await?
         };
-        Ok(InvoicePdf::new(prepared, rendered.0, invoice)?)
+        Ok(InvoicePdf::new(prepared, rendered, invoice)?)
     }
 
-    /// Renders with a [`Typst`](typst_laravel::Typst) you provide.
+    /// Renders with a [`Typst`](crate::Typst) you provide.
     ///
     /// The configured template must exist in that `Typst`'s root: the bundled template is not
     /// used as a fallback. A faked `Typst` renders nothing, and so does this: the PDF is empty.
@@ -147,14 +147,14 @@ impl FacturX {
     /// As [`prepare`](Self::prepare), or when the template is missing or does not compile.
     pub async fn pdf_with(
         &self,
-        typst: &typst_laravel::Typst,
+        typst: &crate::Typst,
         invoice: &Invoice,
     ) -> laravel::Result<InvoicePdf> {
         let prepared = self.issue(invoice)?;
         let rendered = typst
             .archival(&self.settings.template, prepared.view())
             .await?;
-        Ok(InvoicePdf::new(prepared, rendered.0, invoice)?)
+        Ok(InvoicePdf::new(prepared, rendered, invoice)?)
     }
 
     /// Where the configured template lives: the application's `resources/pdf`, or `None` for the

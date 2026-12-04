@@ -46,6 +46,7 @@ envoyées par votre plateforme agréée (AFNOR XP Z12-013), avec l'e-reporting e
   - [Les règles officielles françaises](#les-règles-officielles-françaises)
   - [Mise en page](#mise-en-page)
   - [Erreurs](#erreurs)
+  - [Une application complète](#une-application-complète)
 - [Ce qui est vérifié](#ce-qui-est-vérifié)
 - [Normes et conformité](#normes-et-conformité)
   - [Vérifiez vous-même](#vérifiez-vous-même)
@@ -69,7 +70,8 @@ ce que lit un client ou un comptable (mentions, messages d'erreur, mail) est en 
 
 Pour lire, convertir ou valider des fichiers UBL, CII ou ZUGFeRD sans framework ni PDF, utilisez
 directement [`en16931-formats`](https://crates.io/crates/en16931-formats) : ce paquet est construit
-dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931) et
+dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931). Le PDF est rendu avec
+[Typst](https://typst.app), par du code adapté de
 [`typst-laravel`](https://crates.io/crates/typst-laravel).
 
 ## Fonctionnalités
@@ -344,6 +346,13 @@ La FNFE-MPE publie ces règles en XSLT compilé pour Saxon. La CI les exécute a
 [docs/errors.md](docs/errors.md) : chaque message commence par un code stable (`[FX-NO-LINES]`,
 `[FR-BUYER-SIREN]`, `Error::code()`) et une remarque française se termine par une ligne
 `À faire :`, pour qu'une personne ou un agent corrige la facture et recommence.
+
+### Une application complète
+
+[demo/](demo/) : une boutique Laravel Rust sur SQLite qui facture ses commandes avec ce paquet.
+Elle émet la facture de chaque commande une seule fois avec un numéro sans trou, archive le PDF,
+l'envoie à la plateforme agréée, déclare « Encaissée » une facture de services payée, et rapatrie
+les factures des fournisseurs et les statuts du cycle de vie. Ses tests simulent la plateforme.
 
 ## Ce qui est vérifié
 

@@ -604,6 +604,155 @@ impl Status {
     }
 }
 
+/// A life-cycle status received from the platform: about an invoice you sent (from its buyer, or
+/// the platform's own, such as 213 « Rejetée ») or one you received.
+///
+/// ```
+/// use facturx_laravel_rust::status::Received;
+///
+/// # let bytes = br#"<rsm:CrossDomainAcknowledgementAndResponse xmlns:rsm="x" xmlns:ram="y">
+/// # <ram:IssuerTradeParty><ram:RoleCode>BY</ram:RoleCode></ram:IssuerTradeParty>
+/// # <ram:ReferenceReferencedDocument><ram:IssuerAssignedID>F-2026-00042</ram:IssuerAssignedID>
+/// # <ram:ProcessConditionCode>210</ram:ProcessConditionCode>
+/// # <ram:SpecifiedDocumentStatus><ram:ReasonCode>TX_TVA_ERR</ram:ReasonCode>
+/// # <ram:IncludedNote><ram:Content>Taux erron&#233;</ram:Content></ram:IncludedNote>
+/// # </ram:SpecifiedDocumentStatus></ram:ReferenceReferencedDocument>
+/// # </rsm:CrossDomainAcknowledgementAndResponse>"#;
+/// let status = Received::read(bytes)?; // a CDAR the platform delivered
+/// assert_eq!(status.invoice_number, "F-2026-00042");
+/// assert_eq!(status.code, 210);
+/// assert!(status.is_refusal());
+/// assert_eq!(status.reason_code.as_deref(), Some("TX_TVA_ERR"));
+/// # Ok::<(), facturx_laravel_rust::Error>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Received {
+    /// The number of the invoice it is about.
+    pub invoice_number: String,
+    /// 200 Déposée, 210 Refusée, 212 Encaissée, 213 Rejetée…
+    pub code: u16,
+    /// Its label, such as « Refusée », when the message gives one.
+    pub label: Option<String>,
+    /// Who set it: `SE` the seller, `BY` the buyer, `WK` a platform.
+    pub author_role: Option<String>,
+    /// The reason of a refusal, a rejection or a dispute, such as `TX_TVA_ERR` or
+    /// `REJ_SEMAN`.
+    pub reason_code: Option<String>,
+    /// The comment: why it was refused, or which rule a rejected invoice broke.
+    pub comment: Option<String>,
+}
+
+impl Received {
+    /// Reads a CDAR life-cycle status.
+    ///
+    /// # Errors
+    ///
+    /// `FX-STATUS-READ` when it is not a CDAR, or names no invoice or no status code.
+    pub fn read(xml: &[u8]) -> Result<Self, Error> {
+        let text = String::from_utf8_lossy(xml);
+        let refusal = |why: &str| status_error("FX-STATUS-READ", why);
+        if !text.contains("CrossDomainAcknowledgementAndResponse") {
+            return Err(refusal("le document n'est pas un statut CDAR."));
+        }
+        // The invoice and its status are inside the referenced document; who set it is the
+        // message's issuer, before it.
+        let referenced = text
+            .find("ReferenceReferencedDocument")
+            .map_or(text.as_ref(), |at| &text[at..]);
+        let header = &text[..text.len() - referenced.len()];
+        let invoice_number = element(referenced, "IssuerAssignedID")
+            .ok_or_else(|| refusal("le statut ne nomme pas la facture (IssuerAssignedID)."))?;
+        let code = element(referenced, "ProcessConditionCode")
+            .and_then(|code| code.parse().ok())
+            .ok_or_else(|| refusal("le statut n'a pas de code (ProcessConditionCode)."))?;
+        let issuer = header
+            .find("IssuerTradeParty")
+            .map_or("", |at| &header[at..]);
+        Ok(Self {
+            invoice_number,
+            code,
+            label: element(referenced, "ProcessCondition"),
+            author_role: element(issuer, "RoleCode"),
+            reason_code: element(referenced, "ReasonCode"),
+            comment: element(referenced, "Content"),
+        })
+    }
+
+    /// 210 Refusée: the buyer refuses the invoice.
+    #[must_use]
+    pub fn is_refusal(&self) -> bool {
+        self.code == 210
+    }
+
+    /// 213 Rejetée: a platform rejected the invoice; [`comment`](Self::comment) names the rule.
+    #[must_use]
+    pub fn is_rejection(&self) -> bool {
+        self.code == 213
+    }
+
+    /// 212 Encaissée: the seller collected the invoice.
+    #[must_use]
+    pub fn is_collection(&self) -> bool {
+        self.code == 212
+    }
+}
+
+/// The text of the first element named `name`, whatever its namespace prefix, entities decoded.
+fn element(xml: &str, name: &str) -> Option<String> {
+    let mut rest = xml;
+    loop {
+        let open = rest.find('<')?;
+        rest = &rest[open + 1..];
+        let tag_end = rest.find('>')?;
+        let tag = &rest[..tag_end];
+        let tag_name = tag.split_whitespace().next().unwrap_or_default();
+        let local = tag_name.rsplit(':').next().unwrap_or(tag_name);
+        if local == name && !tag.ends_with('/') {
+            let body = &rest[tag_end + 1..];
+            let text = &body[..body.find('<')?];
+            let text = decode(text).trim().to_owned();
+            return (!text.is_empty()).then_some(text);
+        }
+        rest = &rest[tag_end..];
+    }
+}
+
+/// XML entities: the five named ones and numeric references.
+fn decode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let entity = &rest[at + 1..];
+        let Some(end) = entity.find(';') else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let decoded = match &entity[..end] {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            numeric => numeric
+                .strip_prefix("#x")
+                .or_else(|| numeric.strip_prefix("#X"))
+                .map(|hex| u32::from_str_radix(hex, 16))
+                .or_else(|| numeric.strip_prefix('#').map(str::parse))
+                .and_then(Result::ok)
+                .and_then(char::from_u32),
+        };
+        match decoded {
+            Some(c) => out.push(c),
+            None => out.push_str(&rest[at..=at + end + 1]),
+        }
+        rest = &entity[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn status_error(code: &str, why: &str) -> Error {
     Error::Report(format!("[{code}] Statut de facture : {why}"))
 }

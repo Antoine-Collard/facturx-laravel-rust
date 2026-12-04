@@ -53,7 +53,7 @@ pub struct FacturX {
     resources: Option<PathBuf>,
     /// The renderer of the published template, built on first use.
     #[cfg(feature = "pdf")]
-    published: std::sync::OnceLock<typst_laravel::Typst>,
+    published: std::sync::OnceLock<crate::Typst>,
     /// On a fake, what was issued.
     issued: Option<Mutex<Vec<Invoice>>>,
     /// On a fake, the last number of each series, counted in memory instead of the database.

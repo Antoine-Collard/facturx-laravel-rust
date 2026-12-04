@@ -1,11 +1,12 @@
 # Setup
 
 facturx-laravel-rust issues French Factur-X e-invoices (factures électroniques) from a Laravel Rust
-application: a PDF/A-3 carrying the EN 16931 CII XML, in the Factur-X profile EN 16931 only. The
-MINIMUM, BASIC and EXTENDED profiles are not produced, and transmission through a *plateforme
-agréée* is out of scope.
+application: a PDF/A-3 carrying the EN 16931 CII XML, in the Factur-X profile EN 16931 only, and
+sends them through the application's *plateforme agréée* (AFNOR XP Z12-013, see `platform.md`).
+The MINIMUM, BASIC and EXTENDED profiles are not produced.
 
-Requires Rust: rust-version 1.99 or later, and `laravel-rust` 0.1.4.
+Requires Rust: rust-version 1.99 or later, and `laravel-rust` 0.2. Version 0.4 of this package is
+the one for `laravel-rust` 0.1.
 
 ## Install
 

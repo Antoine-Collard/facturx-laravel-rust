@@ -120,6 +120,7 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-STATUS-ADDRESS` | The invoice does not carry the electronic address of the party the status goes to | Use the invoice as issued, with BT-34 and BT-49 |
 | `FX-STATUS-REASON` | A refusal, dispute, suspension or partial approval without a reason of its list, or without a comment | Give a reason code of the status (`TX_TVA_ERR`, `DOUBLON`…) and a comment |
 | `FX-STATUS-AMOUNT` | A collection without an amount per rate, of an invoice not in euros given as a whole, or at a rate France does not have | Give `Status::collected_amounts(invoice, date, &[(rate, amount)])` in euros |
+| `FX-STATUS-READ` | `Received::read` was given a document that is not a CDAR status, or one that names no invoice or no status code | Read the flows the platform lists as statuses (`FlowQuery::received_statuses`) |
 
 ## French findings
 

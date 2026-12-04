@@ -10,6 +10,10 @@ use crate::identifiers::{
 };
 use crate::service::FacturX;
 
+// The `facturx_sequences` table that gap-free numbering keeps its counters in.
+#[cfg(feature = "database")]
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Registers [`FacturX`], the `facturx` configuration and the `facturx:*` commands.
 ///
 /// ```no_run
@@ -40,8 +44,7 @@ impl ServiceProvider for FacturXServiceProvider {
         app.singleton(async |_| Ok(crate::OfficialRules::load()?));
         app.discover(env!("CARGO_CRATE_NAME"));
         #[cfg(feature = "database")]
-        app.migrations()
-            .add(laravel::db::migrations!("database/migrations"));
+        app.migrations().add(migrations());
     }
 
     /// Refuses to boot on a SIREN, SIRET, IBAN, electronic address or number prefix that cannot be

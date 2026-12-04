@@ -149,6 +149,8 @@ mod model;
 mod numbering;
 pub mod platform;
 mod provider;
+#[cfg(feature = "pdf")]
+mod render;
 mod service;
 mod skill;
 pub mod status;
@@ -164,6 +166,8 @@ pub use model::{
     Invoice, Kind, Line, Nature, Payment, Period, Prefixes, Seller, Settings,
 };
 pub use provider::FacturXServiceProvider;
+#[cfg(feature = "pdf")]
+pub use render::Typst;
 #[cfg(feature = "pdf")]
 pub use service::InvoicePdf;
 #[cfg(feature = "official-rules")]
