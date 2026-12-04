@@ -31,7 +31,8 @@ A runnable version without an application: `examples/issue.rs`.
   `into_bytes()`, `filename()`, `number()`. Returned from a handler it opens in the browser.
 - `facturx.embed(&pdf_a3, &invoice)?` embeds the invoice into any PDF/A-3 you rendered yourself. A PDF
   that is not PDF/A-3, is encrypted or already carries an invoice is refused with `Error::Embed`.
-- `facturx.pdf_with(&typst, &invoice)` renders with your own `typst_laravel::Typst`; the configured
+- `facturx.pdf_with(&typst, &invoice)` renders with your own `facturx_laravel_rust::Typst`
+  (`Typst::new(directory)`, or `Typst::fake()` in tests); the configured
   template must exist in its root, the bundled one is not a fallback there.
 
 `Prepared` is what an invoice becomes once every check passed: `invoice()` is the EN 16931 model,

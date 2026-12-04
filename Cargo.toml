@@ -1,6 +1,6 @@
 [package]
 name = "facturx-laravel-rust"
-version = "0.4.3"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.99"
 description = "French e-invoicing for Laravel Rust (laravel-rust): Factur-X / ZUGFeRD PDF/A-3 e-invoices for France (facture électronique), checked against EN 16931 (en16931) and the French BR-FR rules, with credit notes, deposits, subscriptions (invoicing period, SEPA direct debit, card), marketplaces and self-billing, foreign currencies, gap-free numbering, an e-invoice platform client for the plateforme agréée (PA, formerly PDP; AFNOR XP Z12-013), e-reporting (ereporting, flux 10), life-cycle statuses (CDAR), and validation of received e-invoices against the official schematron"
@@ -19,7 +19,15 @@ features = ["pdf", "database", "official-rules", "laravel-rust/database-sqlite"]
 [features]
 default = ["pdf"]
 # Render the visible invoice with Typst and embed the Factur-X XML into it.
-pdf = ["dep:typst-laravel"]
+pdf = [
+  "dep:ciborium",
+  "dep:tracing",
+  "dep:typst",
+  "dep:typst-kit",
+  "dep:typst-layout",
+  "dep:typst-pdf",
+  "dep:typst-render",
+]
 # Gap-free invoice numbers kept in the application's database.
 database = ["laravel-rust/database"]
 # Run the official rules of the French flow (the FNFE-MPE schematron FR CTC) on received
@@ -27,16 +35,22 @@ database = ["laravel-rust/database"]
 official-rules = ["dep:einvoice-validator"]
 
 [dependencies]
+ciborium = { version = "0.2", optional = true }
 einvoice-validator = { version = "0.4.0", optional = true, default-features = false, features = ["pdf", "fetch"] }
 en16931 = { version = "0.12.0", features = ["serde"] }
 en16931-formats = { version = "0.12.0", default-features = false, features = ["cii", "zugferd"] }
-laravel-rust = { version = "0.1.4", default-features = false }
+laravel-rust = { version = "0.2", default-features = false }
 rust_decimal = { version = "1.43", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 thiserror = "2"
-typst-laravel = { version = "0.2.0", optional = true }
+tracing = { version = "0.1", optional = true }
+typst = { version = "0.15", optional = true }
+typst-kit = { version = "0.15", optional = true, default-features = false, features = ["embedded-fonts", "scan-fonts"] }
+typst-layout = { version = "0.15", optional = true }
+typst-pdf = { version = "0.15", optional = true }
+typst-render = { version = "0.15", optional = true }
 
 [[test]]
 name = "laravel"
@@ -75,7 +89,7 @@ name = "numbering"
 required-features = ["database"]
 
 [dev-dependencies]
-laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
 rust_decimal = { version = "1.43", features = ["macros"] }
 tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
 

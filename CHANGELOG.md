@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 (2026-12-04)
+
+For Laravel Rust 0.2. Applications on Laravel Rust 0.1 stay on 0.4.
+
+- `laravel-rust` 0.2: the package's migration is declared at module level, as 0.2 requires.
+- The PDF is rendered by the package itself, with Typst, by code adapted from `typst-laravel`
+  (MIT): that crate still requires Laravel Rust 0.1, and the package no longer waits on it to
+  follow each release of the framework.
+- `status::Received::read`: reads a life-cycle status the platform delivers (the invoice, the
+  code, who set it, the reason and comment), such as a 210 from the buyer or a 213 « Rejetée »
+  naming the rule broken. New code `FX-STATUS-READ`.
+- `demo/`: a Laravel Rust shop on SQLite that issues, archives, sends, declares collected and
+  syncs its invoices with the package, tested against a faked platform. Not part of the crate.
+- Breaking: `FacturX::pdf_with` takes a `facturx_laravel_rust::Typst` (`Typst::new(directory)`,
+  `Typst::fake()`), in place of `typst_laravel::Typst`.
+
 ## 0.4.3 (2026-12-03)
 
 Every release published from its tag, with its validation reports. No change to the API.

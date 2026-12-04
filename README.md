@@ -46,6 +46,7 @@ sent through your plateforme agréée (AFNOR XP Z12-013), with e-reporting and l
   - [The official French rules](#the-official-french-rules)
   - [Layout](#layout)
   - [Errors](#errors)
+  - [A complete application](#a-complete-application)
 - [What is checked](#what-is-checked)
 - [Standards and compliance](#standards-and-compliance)
   - [Check it yourself](#check-it-yourself)
@@ -69,7 +70,8 @@ French.
 
 To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
 [`en16931-formats`](https://crates.io/crates/en16931-formats) directly: this crate builds on it,
-and on [`en16931`](https://crates.io/crates/en16931) and
+and on [`en16931`](https://crates.io/crates/en16931). The PDF is rendered with
+[Typst](https://typst.app), by code adapted from
 [`typst-laravel`](https://crates.io/crates/typst-laravel).
 
 ## Features
@@ -343,6 +345,13 @@ and requires the same findings from both, rule by rule.
 [docs/errors.md](docs/errors.md): every message starts with a stable code (`[FX-NO-LINES]`,
 `[FR-BUYER-SIREN]`, `Error::code()`) and a French finding ends with an `À faire :` line, so that a
 person or an agent can correct the invoice and retry.
+
+### A complete application
+
+[demo/](demo/): a Laravel Rust shop on SQLite that invoices its orders with this package. It
+issues each order's invoice once with a gap-free number, archives the PDF, sends it to the
+plateforme agréée, declares a paid invoice of services « Encaissée », and brings back supplier
+invoices and life-cycle statuses. Its tests fake the platform.
 
 ## What is checked
 

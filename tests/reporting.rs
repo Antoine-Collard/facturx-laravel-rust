@@ -6,7 +6,7 @@ mod common;
 use facturx_laravel_rust::ereporting::{
     Category, Declarant, PaymentsReport, Sender, TransactionsReport,
 };
-use facturx_laravel_rust::status::Status;
+use facturx_laravel_rust::status::{Received, Status};
 use facturx_laravel_rust::{Address, Customer, Exemption, Invoice, Line, Nature};
 use rust_decimal::dec;
 
@@ -330,4 +330,66 @@ fn a_refusal_needs_a_known_reason_and_a_comment() {
             .code(),
         "FX-STATUS-PLATFORM"
     );
+}
+
+#[test]
+fn a_received_status_reads_back_what_was_sent() {
+    let invoice = prepared(&common::invoice());
+    let refused = Status::refused(
+        &invoice,
+        date("2026-12-04"),
+        "TX_TVA_ERR",
+        "Le livre est à 5,5 % & le conseil à 20 %.",
+    )
+    .platform("0042")
+    .xml()
+    .unwrap();
+    let read = Received::read(refused.as_bytes()).unwrap();
+    assert_eq!(read.invoice_number, "F-2026-00042");
+    assert_eq!(read.code, 210);
+    assert!(read.is_refusal());
+    assert_eq!(read.label.as_deref(), Some("Refusée"));
+    assert_eq!(read.author_role.as_deref(), Some("BY"));
+    assert_eq!(read.reason_code.as_deref(), Some("TX_TVA_ERR"));
+    assert_eq!(
+        read.comment.as_deref(),
+        Some("Le livre est à 5,5 % & le conseil à 20 %.")
+    );
+
+    let collected = Status::collected(&invoice, date("2026-12-10"))
+        .unwrap()
+        .platform("0042")
+        .xml()
+        .unwrap();
+    let read = Received::read(collected.as_bytes()).unwrap();
+    assert!(read.is_collection());
+    assert_eq!(read.author_role.as_deref(), Some("SE"));
+    assert_eq!(read.reason_code, None);
+}
+
+#[test]
+fn a_status_from_another_platform_is_read_whatever_its_prefixes() {
+    // As SUPER PDP sends a rejection: other prefixes, a numeric entity.
+    let rejected = br#"<?xml version="1.0"?><a:CrossDomainAcknowledgementAndResponse xmlns:a="x" xmlns:b="y">
+      <b:ExchangedDocument><b:IssuerTradeParty><b:GlobalID schemeID="0238"></b:GlobalID>
+      <b:RoleCode>WK</b:RoleCode></b:IssuerTradeParty></b:ExchangedDocument>
+      <b:AcknowledgementDocument><b:ReferenceReferencedDocument>
+      <b:IssuerAssignedID>SBX-2026-07624</b:IssuerAssignedID>
+      <b:ProcessConditionCode>213</b:ProcessConditionCode><b:ProcessCondition>Rejet&#233;e</b:ProcessCondition>
+      <b:SpecifiedDocumentStatus><b:ReasonCode>REJ_SEMAN</b:ReasonCode>
+      <b:IncludedNote><b:ContentCode>BR-FR-21_BT-49</b:ContentCode><b:Content>BR-FR-21/BT-49 : le BT-49 doit commencer par le SIREN&#xA;</b:Content></b:IncludedNote>
+      </b:SpecifiedDocumentStatus></b:ReferenceReferencedDocument></b:AcknowledgementDocument>
+      </a:CrossDomainAcknowledgementAndResponse>"#;
+    let read = Received::read(rejected).unwrap();
+    assert!(read.is_rejection());
+    assert_eq!(read.label.as_deref(), Some("Rejetée"));
+    assert_eq!(read.author_role.as_deref(), Some("WK"));
+    assert_eq!(read.reason_code.as_deref(), Some("REJ_SEMAN"));
+    assert_eq!(
+        read.comment.as_deref(),
+        Some("BR-FR-21/BT-49 : le BT-49 doit commencer par le SIREN")
+    );
+
+    let error = Received::read(b"<Invoice/>").unwrap_err();
+    assert_eq!(error.code(), "FX-STATUS-READ");
 }
