@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1 (2026-12-04)
+
+The report of a received invoice says first whether to refuse it. No change to the API.
+
+- `Inspection`'s report starts with its conclusion, such as `Conclusion : facture à refuser : 1
+  anomalie aux règles françaises.`: the EN 16931 report that follows says `recommendation: accept`
+  for an invoice the French rules refuse, which read as an acceptance. Seen on the invoices of the
+  SUPER PDP sandbox, whose seller SIREN has a wrong check digit.
+- The demo application was tried on the SUPER PDP sandbox (`demo/README.md`), and keeps an invoice
+  the platform refuses issued, to send it again.
+
 ## 0.5.0 (2026-12-04)
 
 For Laravel Rust 0.2. Applications on Laravel Rust 0.1 stay on 0.4.

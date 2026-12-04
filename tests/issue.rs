@@ -839,11 +839,31 @@ fn a_failing_inspection_prints_the_report_and_the_french_findings() {
 
     let printed = FacturX::inspect(xml.as_bytes()).to_string();
 
+    // EN 16931 accepts it: the first line says that the French rules refuse it all the same.
+    assert!(
+        printed
+            .starts_with("Conclusion : facture à refuser : 3 anomalies aux règles françaises.\n"),
+        "{printed}"
+    );
     assert!(printed.contains("Règles françaises :"), "{printed}");
     assert!(printed.contains("[FR-BUYER-SIREN]"), "{printed}");
 
     let clean = FacturX::inspect(facturx().xml(&invoice()).unwrap().as_bytes()).to_string();
+    assert!(
+        clean.starts_with("Conclusion : facture acceptable.\n"),
+        "{clean}"
+    );
     assert!(clean.contains("aucune anomalie"), "{clean}");
+}
+
+#[test]
+fn an_unreadable_document_is_concluded_refused() {
+    let printed = FacturX::inspect(b"not an invoice").to_string();
+
+    assert!(
+        printed.starts_with("Conclusion : facture à refuser : EN 16931 la rejette.\n"),
+        "{printed}"
+    );
 }
 
 #[test]

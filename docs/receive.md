@@ -18,6 +18,9 @@ match inspection.into_result() {
 - `is_acceptable()`: EN 16931 accepts it and no French rule is broken.
 - `invoice()`: the invoice that was read, even when it is not acceptable.
 - `french`: the French findings, each with its `FR-` code (see `errors.md`).
+- `{inspection}`: the report, in French. Its first line concludes, such as `Conclusion : facture à
+  refuser : 1 anomalie aux règles françaises.`, because the EN 16931 report that follows may accept
+  an invoice the French rules refuse.
 
 The French rules checked on a received invoice whose seller is French: valid seller SIREN and SIRET,
 seller VAT number (on an invoice that charges VAT, a reverse charge, an intra-community supply or an
