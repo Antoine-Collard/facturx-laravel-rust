@@ -586,10 +586,11 @@ impl Platform {
             flows.extend(page.results);
             match page.next_cursor {
                 Some(next) if !next.is_empty() => cursor = Some(next),
-                _ => break,
+                _ => return Ok(flows),
             }
         }
-        Ok(flows)
+        // Pages remain: returning what was read would drop the rest without a word.
+        Err(too_many("des flux", "FlowQuery::updated_after(..)"))
     }
 
     /// A file of a flow: what was received, or what was sent.
@@ -649,10 +650,10 @@ impl Platform {
             let full = found.results.len() == limit;
             lines.extend(found.results);
             if !full {
-                break;
+                return Ok(lines);
             }
         }
-        Ok(lines)
+        Err(too_many("des lignes d'annuaire", "un SIRET"))
     }
 
     /// Asks the platform to call `callback_url` when a flow of these types changes, such as
@@ -737,6 +738,14 @@ impl Platform {
             Some((token.access_token.clone(), Instant::now() + lifetime));
         Ok(token.access_token)
     }
+}
+
+/// A search that has more pages than [`MAX_PAGES`].
+fn too_many(what: &str, narrow: &str) -> Error {
+    Error::Platform(format!(
+        "[FX-PLATFORM-SEARCH] La recherche {what} dépasse {} résultats : restreignez-la avec {narrow}.",
+        MAX_PAGES * 100
+    ))
 }
 
 fn platform_error(e: &dyn fmt::Display) -> Error {

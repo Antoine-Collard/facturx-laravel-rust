@@ -115,8 +115,10 @@ for flow in invoices {
 let statuses = platform.search(&FlowQuery::received_statuses()).await?;
 ```
 
-`search` follows every page of the answer (100 flows each). `FlowQuery::tracking_id(id)` finds
-what you sent under a reference, `.acknowledged("Error")` only the refused.
+`search` follows every page of the answer (100 flows each), up to 10,000 flows: beyond, it fails
+with `FX-PLATFORM-SEARCH` rather than drop the rest, and `.updated_after(..)` narrows it.
+`FlowQuery::tracking_id(id)` finds what you sent under a reference, `.acknowledged("Error")` only
+the refused.
 
 ## The directory
 

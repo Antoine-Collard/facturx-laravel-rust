@@ -98,6 +98,7 @@ configuration, template, rendering, archive and mail errors answer 500.
 | `FX-PLATFORM-CONFIG` | The platform is not configured: no Flow Service URL, no credentials, or no Directory Service for a directory search | Set `FACTURX_PLATFORM_FLOW_URL` and `FACTURX_PLATFORM_TOKEN`, or the token URL, client id and secret (see `platform.md`) |
 | `FX-PLATFORM-AUTH` | The platform refuses the credentials (401, 403, or no token from the token URL) | Check the token, or the OAuth2 client the platform gave you |
 | `FX-PLATFORM` | The platform cannot be reached, refuses the request (its `errorCode` follows), or answers outside XP Z12-013 | Read its error code; check `FACTURX_PLATFORM_FLOW_URL` |
+| `FX-PLATFORM-SEARCH` | A flow search finds more than 10,000 flows, or a directory search more than 10,000 lines | Narrow it: `FlowQuery::updated_after(..)`, or a SIRET for the directory |
 | `FX-PLATFORM-SYNTAX` | The file to send is none of a PDF, CII, UBL, CDAR or e-reporting XML | Send a Factur-X PDF, an invoice, a status or a report |
 | `FX-PLATFORM-READ` | `facturx:send` cannot read the file | Give the path of the file |
 

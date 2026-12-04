@@ -124,7 +124,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             dec!(20),
             dec!(150),
             dec!(30),
-        )?;
+        )?
+        // The 3 sales of that day's till ticket.
+        .day_count(date(2026, 12, 5), "EUR", Category::Margin, 3)?;
 
     let mut corrective = TransactionsReport::new(
         declarant(),
