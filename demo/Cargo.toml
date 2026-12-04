@@ -1,0 +1,27 @@
+[package]
+name = "facturx-laravel-rust-demo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+description = "A Laravel Rust shop that invoices its orders with facturx-laravel-rust: Factur-X, gap-free numbers, archive, plateforme agréée, life-cycle statuses"
+
+# Keep `app` as the library name, as every Laravel Rust application does.
+[lib]
+name = "app"
+
+# A workspace of its own: the demo is not part of the published package.
+[workspace]
+
+[dependencies]
+# In your application: facturx-laravel-rust = { version = "0.5", features = ["database"] }
+facturx-laravel-rust = { path = "..", features = ["database"] }
+laravel-rust = { version = "0.2", features = ["database-sqlite"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
