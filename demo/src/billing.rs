@@ -17,12 +17,16 @@ use crate::models::{Customer, Invoice, Order, OrderLine, ReceivedInvoice, Receiv
 ///
 /// The number is taken in the transaction that records the invoice. An invoice the French rules
 /// refuse rolls the transaction back and gives its number back: the series keeps no gap.
+///
+/// Once recorded, the invoice is issued, whatever the platform answers: a failed sending is
+/// reported, the invoice comes back without its `flow_id`, and asking again tries again.
 pub async fn issue(facturx: &FacturX, order: &Order) -> laravel::Result<Invoice> {
-    if let Some(issued) = Invoice::query()
+    if let Some(mut issued) = Invoice::query()
         .filter(Invoice::order_id.eq(order.id))
         .first()
         .await?
     {
+        try_send(facturx, &mut issued).await;
         return Ok(issued);
     }
     let customer = Customer::find_or_fail(order.customer_id).await?;
@@ -56,8 +60,15 @@ pub async fn issue(facturx: &FacturX, order: &Order) -> laravel::Result<Invoice>
     })
     .await?;
 
-    send(facturx, &mut invoice).await?;
+    try_send(facturx, &mut invoice).await;
     Ok(invoice)
+}
+
+/// Sends the invoice, and reports a failure without failing the caller.
+async fn try_send(facturx: &FacturX, invoice: &mut Invoice) {
+    if let Err(error) = send(facturx, invoice).await {
+        laravel::report(error);
+    }
 }
 
 /// Sends the archived invoice to the platform, when one is configured and it was not sent yet.
