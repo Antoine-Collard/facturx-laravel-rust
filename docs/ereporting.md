@@ -68,7 +68,11 @@ Sales recorded elsewhere, such as a till's daily Z ticket, go in by their totals
 ```rust
 report.day_total(date, "EUR", Category::Goods, dec!(20), taxable, vat)?;
 report.day_total(date, "EUR", Category::Margin, dec!(20), margin, vat_on_margin)?; // TMA1
+report.day_count(date, "EUR", Category::Goods, 57)?; // the 57 sales of the ticket
 ```
+
+`day_count` says how many sales a day's totals gather (`TransactionsCount`), once per day,
+currency and category, whatever the rates; an invoice added the same day counts one more.
 
 A purchase from a supplier abroad is reported by its buyer: `Declarant::buyer(siren, name)`, then
 `invoice(&received)` with the invoice as `FacturX::inspect` reads it.

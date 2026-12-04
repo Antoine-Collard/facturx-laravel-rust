@@ -195,7 +195,14 @@ impl fmt::Display for Inspection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // The verdict first: the EN 16931 report below may accept what the French rules refuse.
         let refusals = self.refusals();
-        if refusals.is_empty() {
+        if refusals.is_empty() && self.official.is_none() {
+            // `FacturX::inspect`: acceptable as far as it checked, which is not the official rules.
+            writeln!(
+                f,
+                "Conclusion : facture acceptable selon EN 16931 et les règles françaises du paquet ; \
+                 le schematron officiel du flux français n'a pas été exécuté (OfficialRules::inspect)."
+            )?;
+        } else if refusals.is_empty() {
             writeln!(f, "Conclusion : facture acceptable.")?;
         } else {
             writeln!(

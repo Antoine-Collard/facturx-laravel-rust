@@ -1,9 +1,9 @@
 [package]
 name = "facturx-laravel-rust"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2024"
 rust-version = "1.99"
-description = "French e-invoicing for Laravel Rust (laravel-rust): Factur-X / ZUGFeRD PDF/A-3 e-invoices for France (facture électronique), checked against EN 16931 (en16931) and the French BR-FR rules, with credit notes, deposits, subscriptions (invoicing period, SEPA direct debit, card), marketplaces and self-billing, foreign currencies, gap-free numbering, an e-invoice platform client for the plateforme agréée (PA, formerly PDP; AFNOR XP Z12-013), e-reporting (ereporting, flux 10), life-cycle statuses (CDAR), and validation of received e-invoices against the official schematron"
+description = "French e-invoicing for Laravel Rust (laravel-rust): Factur-X / ZUGFeRD PDF/A-3 e-invoices for France (facture électronique), checked against EN 16931 (en16931) and the French BR-FR rules, with credit notes, deposits, subscriptions (invoicing period, SEPA direct debit, card), marketplaces and self-billing, foreign currencies, gap-free numbering, an e-invoice platform client for the plateforme agréée (PA, formerly PDP; AFNOR XP Z12-013), e-reporting (ereporting, flux 10), life-cycle statuses (CDAR), and validation of received e-invoices against the official schematron. Every release is validated with Mustang (veraPDF) and the official FR CTC rules, its reports attached to the GitHub release; the platform client is tested on the sandbox of a plateforme agréée (SUPER PDP)"
 license = "MIT"
 repository = "https://github.com/Antoine-Collard/facturx-laravel-rust"
 documentation = "https://docs.rs/facturx-laravel-rust"

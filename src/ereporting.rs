@@ -427,6 +427,26 @@ impl TransactionsReport {
         Ok(self)
     }
 
+    /// Says how many sales the [`day_total`](Self::day_total)s of `date`, in `currency`, of
+    /// `category` gather, such as the tickets of a till's Z report (`TransactionsCount`). Counts
+    /// add up, and each invoice added the same day counts one more.
+    ///
+    /// # Errors
+    ///
+    /// `FX-REPORT-PERIOD` for a day outside the period.
+    pub fn day_count(
+        &mut self,
+        date: Date,
+        currency: &str,
+        category: Category,
+        sales: u64,
+    ) -> Result<&mut Self, Error> {
+        self.header.within(date, "la vente")?;
+        let key = (date, currency.trim().to_ascii_uppercase(), category);
+        self.days.entry(key).or_default().count += sales;
+        Ok(self)
+    }
+
     fn add(
         &mut self,
         invoice: &en16931::Invoice,

@@ -20,7 +20,9 @@ match inspection.into_result() {
 - `french`: the French findings, each with its `FR-` code (see `errors.md`).
 - `{inspection}`: the report, in French. Its first line concludes, such as `Conclusion : facture à
   refuser : 1 anomalie aux règles françaises.`, because the EN 16931 report that follows may accept
-  an invoice the French rules refuse.
+  an invoice the French rules refuse. An acceptable invoice says whether the official schematron
+  ran: `FacturX::inspect` does not run it; to refuse uploads on the official rules, use
+  `OfficialRules::inspect` (below).
 
 The French rules checked on a received invoice whose seller is French: valid seller SIREN and SIRET,
 seller VAT number (on an invoice that charges VAT, a reverse charge, an intra-community supply or an

@@ -138,6 +138,24 @@ async fn a_search_follows_every_cursor(_app: Application) {
 }
 
 #[laravel::test(app = create)]
+async fn a_search_with_too_many_pages_fails_instead_of_dropping_flows(_app: Application) {
+    // Every page has a next one: 100 pages of 100 flows are read, and more remain.
+    let http = client::fake().with(
+        "pa.example/flow-service/v1/flows/search",
+        json!({ "limit": 100, "nextCursor": "next", "results": [flow("a1", "Ok")] }),
+    );
+
+    let error = platform()
+        .search(&FlowQuery::received_invoices())
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), "FX-PLATFORM-SEARCH");
+    assert!(error.to_string().contains("10000"), "{error}");
+    http.assert_sent_count(100);
+}
+
+#[laravel::test(app = create)]
 async fn a_refused_flow_says_why(_app: Application) {
     let mut refused = flow("a3", "Error");
     refused["acknowledgement"]["details"] = json!([{

@@ -201,6 +201,46 @@ fn day_totals_take_only_french_rates() {
 }
 
 #[test]
+fn a_day_total_says_how_many_sales_it_gathers() {
+    let mut report = transactions();
+    report
+        .day_total(
+            date("2026-12-02"),
+            "EUR",
+            Category::Goods,
+            dec!(20),
+            dec!(1000),
+            dec!(200),
+        )
+        .unwrap()
+        .day_total(
+            date("2026-12-02"),
+            "EUR",
+            Category::Goods,
+            dec!(5.5),
+            dec!(100),
+            dec!(5.50),
+        )
+        .unwrap()
+        // The Z ticket counts 57 sales; the count is the day's, whatever the rates.
+        .day_count(date("2026-12-02"), "eur", Category::Goods, 57)
+        .unwrap();
+    let xml = report.xml().unwrap();
+    assert_eq!(
+        xml.matches("<TransactionsCount>57</TransactionsCount>")
+            .count(),
+        1,
+        "{xml}"
+    );
+
+    let error = report
+        .day_count(date("2027-01-02"), "EUR", Category::Goods, 3)
+        .map(|_| ())
+        .unwrap_err();
+    assert_eq!(error.code(), "FX-REPORT-PERIOD");
+}
+
+#[test]
 fn the_header_must_be_right() {
     let empty = transactions().xml().unwrap_err();
     assert_eq!(empty.code(), "FX-REPORT-EMPTY");

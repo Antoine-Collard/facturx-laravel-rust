@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.2 (2026-12-04)
+
+Three gaps a code review found: a count e-reporting could not give, a search that could drop flows
+without a word, and a conclusion that did not say what was not checked.
+
+- `TransactionsReport::day_count`: how many sales a day's totals gather (`TransactionsCount`),
+  such as the tickets of a till's Z report. Until now only invoices were counted.
+- `Platform::search` and `directory_lines` fail with the new `FX-PLATFORM-SEARCH` beyond 10,000
+  results, instead of returning the first 10,000 as if they were all.
+- The conclusion of `FacturX::inspect` on an acceptable invoice says that the official schematron
+  did not run, and how to run it (`OfficialRules::inspect`).
+- The crates.io description says how every release is validated and where the platform client
+  was tested.
+
 ## 0.5.1 (2026-12-04)
 
 The report of a received invoice says first whether to refuse it. No change to the API.

@@ -849,8 +849,12 @@ fn a_failing_inspection_prints_the_report_and_the_french_findings() {
     assert!(printed.contains("[FR-BUYER-SIREN]"), "{printed}");
 
     let clean = FacturX::inspect(facturx().xml(&invoice()).unwrap().as_bytes()).to_string();
+    // Acceptable as far as FacturX::inspect checks: it says the official rules did not run.
     assert!(
-        clean.starts_with("Conclusion : facture acceptable.\n"),
+        clean.starts_with(
+            "Conclusion : facture acceptable selon EN 16931 et les règles françaises du paquet ; \
+             le schematron officiel du flux français n'a pas été exécuté (OfficialRules::inspect).\n"
+        ),
         "{clean}"
     );
     assert!(clean.contains("aucune anomalie"), "{clean}");
