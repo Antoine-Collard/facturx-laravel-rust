@@ -1220,7 +1220,7 @@ dependencies = [
 
 [[package]]
 name = "facturx-laravel-rust"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "ciborium",
  "en16931",

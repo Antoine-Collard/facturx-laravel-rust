@@ -165,8 +165,45 @@ impl Inspection {
     }
 }
 
+impl Inspection {
+    /// Why the invoice is not acceptable, one reason per check that refuses it; empty when it is.
+    fn refusals(&self) -> Vec<String> {
+        let mut refusals = Vec::new();
+        match self.received.recommendation {
+            Recommendation::Accept => {}
+            Recommendation::Reject => refusals.push("EN 16931 la rejette".to_owned()),
+            Recommendation::Undefined => refusals
+                .push("ce n'est pas une facture EN 16931 (profil MINIMUM ou BASIC WL)".to_owned()),
+        }
+        match self.french.len() {
+            0 => {}
+            1 => refusals.push("1 anomalie aux règles françaises".to_owned()),
+            n => refusals.push(format!("{n} anomalies aux règles françaises")),
+        }
+        if self
+            .official
+            .as_ref()
+            .is_some_and(|official| !official.is_acceptable())
+        {
+            refusals.push("les règles officielles du flux français la refusent".to_owned());
+        }
+        refusals
+    }
+}
+
 impl fmt::Display for Inspection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The verdict first: the EN 16931 report below may accept what the French rules refuse.
+        let refusals = self.refusals();
+        if refusals.is_empty() {
+            writeln!(f, "Conclusion : facture acceptable.")?;
+        } else {
+            writeln!(
+                f,
+                "Conclusion : facture à refuser : {}.",
+                refusals.join(" ; ")
+            )?;
+        }
         writeln!(f, "{}", self.received)?;
         if self.french.is_empty() {
             write!(f, "Règles françaises : aucune anomalie.")?;
