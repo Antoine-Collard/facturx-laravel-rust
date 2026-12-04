@@ -1,0 +1,55 @@
+name: Upstream releases
+
+# Once a day, opens an issue when a dependency the crate is built on publishes a version that its
+# requirement in Cargo.toml does not accept (such as laravel-rust 0.3 for "0.2"). A version the
+# requirement accepts needs nothing: Cargo already gives it to applications.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the latest versions with Cargo.toml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for crate in laravel-rust en16931 en16931-formats typst; do
+            # The requirement in [dependencies], such as "0.2" or "0.15".
+            wanted=$(python3 - "$crate" <<'EOF'
+          import sys, tomllib
+          deps = tomllib.load(open("Cargo.toml", "rb"))["dependencies"]
+          dep = deps[sys.argv[1]]
+          print(dep if isinstance(dep, str) else dep["version"])
+          EOF
+            )
+            latest=$(curl -sf -A "facturx-laravel-rust upstream check" "https://crates.io/api/v1/crates/$crate" \
+              | python3 -c 'import sys, json; print(json.load(sys.stdin)["crate"]["max_stable_version"])')
+            # Cargo's caret rule: below 1.0, the minor is breaking; from 1.0, the major is.
+            compatible=$(python3 - "$wanted" "$latest" <<'EOF'
+          import sys
+          wanted = [int(x) for x in sys.argv[1].split(".")]
+          latest = [int(x) for x in sys.argv[2].split(".")]
+          key = lambda v: (v[0],) if v[0] > 0 else (0, v[1] if len(v) > 1 else 0)
+          print("yes" if key(wanted) == key(latest) else "no")
+          EOF
+            )
+            echo "$crate: requires $wanted, latest $latest, accepted: $compatible"
+            [ "$compatible" = yes ] && continue
+            title="$crate $latest is out"
+            if gh issue list --state all --search "\"$title\" in:title" --json number -q '.[0].number' | grep -q .; then
+              echo "  issue already opened"
+              continue
+            fi
+            gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$crate $latest is published on crates.io: https://crates.io/crates/$crate/$latest
+
+          Cargo.toml requires \`$wanted\`, which does not accept it. The crate needs updating to it."
+          done
