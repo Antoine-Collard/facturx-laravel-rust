@@ -29,6 +29,7 @@ envoyées par votre plateforme agréée (AFNOR XP Z12-013), avec l'e-reporting e
 ## Sommaire
 
 - [Pourquoi](#pourquoi)
+  - [Construit sur en16931, pas à sa place](#construit-sur-en16931-pas-à-sa-place)
 - [Fonctionnalités](#fonctionnalités)
 - [Démarrage rapide](#démarrage-rapide)
 - [Guides](#guides)
@@ -68,11 +69,26 @@ Ce paquet fait tout cela en un appel, dans une application [Laravel Rust](https:
 (`laravel-rust`). Une facture qui serait rejetée n'est jamais produite. L'API est en anglais ; tout
 ce que lit un client ou un comptable (mentions, messages d'erreur, mail) est en français.
 
+### Construit sur en16931, pas à sa place
+
+Le modèle EN 16931, l'écriture du CII et le conteneur Factur-X viennent de
+[`en16931`](https://crates.io/crates/en16931) et
+[`en16931-formats`](https://crates.io/crates/en16931-formats), les crates Rust de référence pour
+EN 16931 (environ 15 000 téléchargements chacune en décembre 2026). Ce paquet les fixe en dépendance
+et ne les réécrit pas. Il ajoute la couche française, que `en16931-formats` seul vous laisse écrire :
+
+| Avec `en16931-formats` seul, vous écrivez | Ici |
+|---|---|
+| Le PDF/A-3b qu'une personne lit, avec les mentions françaises | Rendu avec Typst, mentions comprises, valide pour veraPDF |
+| Les règles françaises : clés SIREN et SIRET, codes BR-FR, cas de TVA, notes PMT, PMD et AAB | Vérifiées avant que la facture existe ; schematron FR CTC, 0 remarque |
+| Une numérotation sans trou, sûre sous requêtes simultanées | Une séquence en base, testée sur MySQL, MariaDB et PostgreSQL |
+| Le client de plateforme agréée (AFNOR XP Z12-013) | Envoi, acquittements, recherche, téléchargement, annuaire |
+| L'e-reporting (flux 10) et les statuts du cycle de vie (CDAR) | Écrits, et relus |
+| Avoirs, acomptes, abonnements, autofacturation, devises étrangères | Fournis |
+
 Pour lire, convertir ou valider des fichiers UBL, CII ou ZUGFeRD sans framework ni PDF, utilisez
-directement [`en16931-formats`](https://crates.io/crates/en16931-formats) : ce paquet est construit
-dessus, ainsi que sur [`en16931`](https://crates.io/crates/en16931). Le PDF est rendu avec
-[Typst](https://typst.app), par du code adapté de
-[`typst-laravel`](https://crates.io/crates/typst-laravel).
+directement `en16931-formats`. Le PDF est rendu avec [Typst](https://typst.app), par du code adapté
+de [`typst-laravel`](https://crates.io/crates/typst-laravel).
 
 ## Fonctionnalités
 
@@ -418,7 +434,12 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   et seulement une fois que tous les documents qu'elle émet ont passé les validateurs ci-dessus.
   La [release](https://github.com/Antoine-Collard/facturx-laravel-rust/releases/latest) joint
   `validation-reports-vX.Y.Z.zip` : chaque PDF, XML, fichier d'e-reporting et statut validé, le
-  rapport de chaque validateur sur chacun, et un `SUMMARY.md`.
+  rapport de chaque validateur sur chacun, et un `SUMMARY.md`. Les notes de la release renvoient à
+  l'exécution du workflow qui les a produits, dont les journaux sont publics.
+- **Les rapports sont signés par l'exécution qui les a produits.** À partir de la version 0.5.3, le
+  zip porte une attestation de provenance GitHub :
+  `gh attestation verify validation-reports-vX.Y.Z.zip --repo Antoine-Collard/facturx-laravel-rust`
+  prouve qu'il sort du workflow de publication, depuis le tag, et n'a pas été fait à la main.
 - **Chaque commit les repasse** :
   [exécutions de la CI](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml),
   Mustang, FR CTC et Saxon-HE compris.

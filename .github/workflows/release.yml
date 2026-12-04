@@ -63,6 +63,8 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      # The attestation that proves the reports come out of this run.
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -74,12 +76,23 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: validation-reports
+      # Signed by GitHub with this run's identity: anyone can check that the reports were made
+      # here, from the tag, and not by hand (`gh attestation verify`).
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: validation-reports-${{ github.ref_name }}.zip
       - name: GitHub release, with the notes of CHANGELOG.md and the validation reports
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v v="$version" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          cat >> notes.md <<EOF
+
+          ---
+          Validated and published by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), whose logs are public. The reports are attested by it:
+          \`gh attestation verify validation-reports-$GITHUB_REF_NAME.zip --repo $GITHUB_REPOSITORY\`
+          EOF
           # The title is the first sentence of the version's summary line.
           summary=$(sed -n '/./{p;q}' notes.md)
           summary=${summary%%. *}
