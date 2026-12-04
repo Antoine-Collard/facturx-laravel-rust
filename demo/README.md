@@ -43,7 +43,7 @@ curl -X POST localhost:8000/api/invoices/F-2026-00001/payments \
 | Route | What it does |
 |---|---|
 | `GET /api/orders` | The orders |
-| `POST /api/orders/{order}/invoice` | Issues, archives and sends the order's invoice. Asking again returns the same invoice. An invoice the French rules refuse answers 422 with what to fix, and its number is given back. |
+| `POST /api/orders/{order}/invoice` | Issues, archives and sends the order's invoice. Asking again returns the same invoice, and sends it if the platform did not take it. An invoice the French rules refuse answers 422 with what to fix, and its number is given back. |
 | `GET /api/invoices` | The invoices, with the last status the platform delivered |
 | `GET /api/invoices/{number}/pdf` | The archived PDF, as issued |
 | `POST /api/invoices/{number}/send` | Sends an invoice the platform did not take, for example when it was down |
@@ -58,6 +58,20 @@ Without `FACTURX_PLATFORM_*` in `.env`, invoices are issued and archived but not
 `.env.example` and fill in what your platform gave you. The package's
 [docs/platform.md](../docs/platform.md) explains each variable.
 
+### Tried on the SUPER PDP sandbox
+
+On 4 December 2026, the demo ran against the sandbox of SUPER PDP, a plateforme agréée, with
+`FACTURX_PLATFORM_*` set to its endpoints:
+
+- **As the buyer.** `/api/platform/sync` brought back the 4 invoices the sandbox's seller had sent
+  and inspected them; it also read their 9 statuses. A second sync read nothing twice.
+- **As the seller.** The sync read the 15 statuses the platform had written, from 200 « Déposée » to
+  210 « Refusée » with the buyer's reason and 213 « Rejetée ».
+- **Sending from the demo is refused.** The platform requires the invoice's seller to be the
+  session's company. The sandbox's companies have SIRENs whose check digit is wrong (000000002), and
+  the package refuses to issue an invoice under such a SIREN. The invoice is issued and archived all
+  the same: the refusal is reported in the log, and asking again sends it again.
+
 ## Tests
 
 ```shell
@@ -67,6 +81,7 @@ cargo test
 The tests fake the platform with Laravel's HTTP fake, and the disk with `storage::fake`. They cover:
 
 - an invoice issued, archived and sent as the norm says;
+- an invoice the platform refuses, still issued, then sent when asked again;
 - a sale to a private person that is not sent;
 - a refused invoice whose number is given back;
 - the « Encaissée » status with its amount;

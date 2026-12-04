@@ -77,6 +77,34 @@ async fn an_order_is_invoiced_archived_and_sent(app: Application) {
 }
 
 #[laravel::test(app = app::testing::create_with_platform)]
+async fn an_invoice_the_platform_refuses_is_still_issued_and_sent_again_later(app: Application) {
+    ready(&app).await;
+    let _disk = laravel::storage::fake("local").unwrap();
+    // The answer SUPER PDP's sandbox gives when the seller is not the session's company.
+    let _http = client::fake().with(
+        FLOWS,
+        client::sequence()
+            .push(client::response().status(400).json(json!({
+                "errorCode": "CREATE_ERROR",
+                "errorMessage": "L'entreprise liée à cette session ne correspond pas au vendeur",
+            })))
+            .push(submitted("flow-2")),
+    );
+
+    // Issued, archived and numbered: only the sending failed, and it was reported.
+    app.post("/api/orders/1/invoice")
+        .await
+        .assert_ok()
+        .assert_json(json!({ "number": "F-2026-00001", "flow_id": null }));
+
+    // Asking again sends it, under the same number.
+    app.post("/api/orders/1/invoice")
+        .await
+        .assert_ok()
+        .assert_json(json!({ "number": "F-2026-00001", "flow_id": "flow-2" }));
+}
+
+#[laravel::test(app = app::testing::create_with_platform)]
 async fn a_sale_to_a_private_person_is_not_e_invoiced(app: Application) {
     ready(&app).await;
     let _disk = laravel::storage::fake("local").unwrap();
