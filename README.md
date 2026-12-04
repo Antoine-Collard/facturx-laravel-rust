@@ -29,6 +29,7 @@ sent through your plateforme agréée (AFNOR XP Z12-013), with e-reporting and l
 ## Contents
 
 - [Why](#why)
+  - [Built on en16931, not instead of it](#built-on-en16931-not-instead-of-it)
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Guides](#guides)
@@ -68,11 +69,26 @@ This crate does all of that from one call in a [Laravel Rust](https://laravel.co
 English; everything a customer or an accountant reads (mentions, error messages, the mail) is in
 French.
 
+### Built on en16931, not instead of it
+
+The EN 16931 model, the CII writer and the Factur-X container come from
+[`en16931`](https://crates.io/crates/en16931) and
+[`en16931-formats`](https://crates.io/crates/en16931-formats), the established Rust crates for
+EN 16931 (about 15,000 downloads each in December 2026). This crate pins them and does not
+reimplement them. It adds the French layer, which `en16931-formats` alone leaves to you:
+
+| With `en16931-formats` alone, you write | Here |
+|---|---|
+| The PDF/A-3b a person reads, with the French mentions | Rendered with Typst, mentions included, veraPDF-valid |
+| The French rules: SIREN and SIRET keys, BR-FR codes, VAT cases, the PMT, PMD and AAB notes | Checked before the invoice exists; FR CTC schematron, 0 findings |
+| Gap-free numbering, safe under concurrent requests | A database sequence, tested on MySQL, MariaDB and PostgreSQL |
+| The plateforme agréée client (AFNOR XP Z12-013) | Send, acknowledgements, search, download, directory |
+| E-reporting (flux 10) and life-cycle statuses (CDAR) | Written, and read back |
+| Credit notes, deposits, subscriptions, self-billing, foreign currencies | Built in |
+
 To parse, convert or validate UBL, CII or ZUGFeRD files without a framework or a PDF, use
-[`en16931-formats`](https://crates.io/crates/en16931-formats) directly: this crate builds on it,
-and on [`en16931`](https://crates.io/crates/en16931). The PDF is rendered with
-[Typst](https://typst.app), by code adapted from
-[`typst-laravel`](https://crates.io/crates/typst-laravel).
+`en16931-formats` directly. The PDF is rendered with [Typst](https://typst.app), by code adapted
+from [`typst-laravel`](https://crates.io/crates/typst-laravel).
 
 ## Features
 
@@ -415,7 +431,12 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   and only once every document it issues has passed the validators above. The
   [release](https://github.com/Antoine-Collard/facturx-laravel-rust/releases/latest) attaches
   `validation-reports-vX.Y.Z.zip`: every PDF, XML, e-reporting file and status validated, the
-  report of each validator on each of them, and a `SUMMARY.md`.
+  report of each validator on each of them, and a `SUMMARY.md`. The release notes link to the
+  workflow run that made them, whose logs are public.
+- **The reports are signed by the run that made them.** From version 0.5.3, the zip carries a
+  GitHub build-provenance attestation:
+  `gh attestation verify validation-reports-vX.Y.Z.zip --repo Antoine-Collard/facturx-laravel-rust`
+  proves it came out of the release workflow, from the tag, and was not made by hand.
 - **Every commit runs them again**:
   [CI runs](https://github.com/Antoine-Collard/facturx-laravel-rust/actions/workflows/ci.yml),
   Mustang, FR CTC and Saxon-HE included.
