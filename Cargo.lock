@@ -1335,9 +1335,9 @@ checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
 
 [[package]]
 name = "en16931"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7738cb2bb4d461f94e185c646bb3c19a3b9f69d54da012c3bb84ce76fa2f1fc"
+checksum = "bb57df8949be9615b85eff730c77fb33711efdecec80ef412fdc5b0bad6f5022"
 dependencies = [
  "rust_decimal",
  "serde",
@@ -1346,9 +1346,9 @@ dependencies = [
 
 [[package]]
 name = "en16931-formats"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fabbe3d7532241e7c18421e109abde634a9bc5aa11d3a8f7a990c19005112176"
+checksum = "95bc426ece631361a8cc7ba56b2cf0529fc4029dc31a05bfddca9c4279052e21"
 dependencies = [
  "en16931",
  "flate2",
