@@ -436,7 +436,7 @@ avec la feature `official-rules`, `OfficialRules::inspect` lui applique aussi le
   `validation-reports-vX.Y.Z.zip` : chaque PDF, XML, fichier d'e-reporting et statut validé, le
   rapport de chaque validateur sur chacun, et un `SUMMARY.md`. Les notes de la release renvoient à
   l'exécution du workflow qui les a produits, dont les journaux sont publics.
-- **Les rapports sont signés par l'exécution qui les a produits.** À partir de la version 0.5.3, le
+- **Les rapports sont signés par l'exécution qui les a produits.** À partir de la version 0.6.0, le
   zip porte une attestation de provenance GitHub :
   `gh attestation verify validation-reports-vX.Y.Z.zip --repo Antoine-Collard/facturx-laravel-rust`
   prouve qu'il sort du workflow de publication, depuis le tag, et n'a pas été fait à la main.

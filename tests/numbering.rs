@@ -6,8 +6,7 @@ use facturx_laravel_rust::{FacturX, FacturXServiceProvider, Kind};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 
-/// An in-memory database migrated with the `migrate` command. `refresh_database()` is avoided: on
-/// Windows it hands sqlx-sqlite 0.9.1 a file path it cannot turn back into a URL.
+/// An application on an in-memory database, which each test migrates with the `migrate` command.
 fn configure(envs: &[(&'static str, &'static str)]) -> Application {
     Application::configure()
         .for_testing("")

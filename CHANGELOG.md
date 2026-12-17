@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 (2026-12-17)
+
+For Laravel Rust 0.4. Applications on Laravel Rust 0.2 stay on 0.5.
+
+- Breaking: `laravel-rust` 0.4. The migration of the `facturx_sequences` table takes its
+  `Transaction`; the table itself does not change, and a database already migrated has nothing to
+  run.
+- Breaking: `en16931` and `en16931-formats` 0.13, which this crate re-exports.
+- The validation reports attached to the release carry a GitHub build-provenance attestation.
+
 ## 0.5.2 (2026-12-04)
 
 Three gaps a code review found: a count e-reporting could not give, a search that could drop flows

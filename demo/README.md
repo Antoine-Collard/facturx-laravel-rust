@@ -92,7 +92,7 @@ The tests fake the platform with Laravel's HTTP fake, and the disk with `storage
 Replace the path dependency in `Cargo.toml` with the published crate:
 
 ```toml
-facturx-laravel-rust = { version = "0.5", features = ["database"] }
+facturx-laravel-rust = { version = "0.6", features = ["database"] }
 ```
 
 Then register `FacturXServiceProvider` as [src/app.rs](src/app.rs) does.

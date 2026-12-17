@@ -1,9 +1,9 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// The shop: customers, their orders and order lines, the invoices issued for them, and what
 /// the plateforme agréée delivered. The invoice numbers' table comes from the package's own
 /// migration.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("customers", |table| {
             table.id();
