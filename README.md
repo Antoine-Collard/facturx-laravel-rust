@@ -433,7 +433,7 @@ feature `official-rules`, `OfficialRules::inspect` runs the schematron FR CTC 1.
   `validation-reports-vX.Y.Z.zip`: every PDF, XML, e-reporting file and status validated, the
   report of each validator on each of them, and a `SUMMARY.md`. The release notes link to the
   workflow run that made them, whose logs are public.
-- **The reports are signed by the run that made them.** From version 0.5.3, the zip carries a
+- **The reports are signed by the run that made them.** From version 0.6.0, the zip carries a
   GitHub build-provenance attestation:
   `gh attestation verify validation-reports-vX.Y.Z.zip --repo Antoine-Collard/facturx-laravel-rust`
   proves it came out of the release workflow, from the tag, and was not made by hand.

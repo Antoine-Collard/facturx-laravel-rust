@@ -5,8 +5,8 @@ application: a PDF/A-3 carrying the EN 16931 CII XML, in the Factur-X profile EN
 sends them through the application's *plateforme agréée* (AFNOR XP Z12-013, see `platform.md`).
 The MINIMUM, BASIC and EXTENDED profiles are not produced.
 
-Requires Rust: rust-version 1.99 or later, and `laravel-rust` 0.2. Version 0.4 of this package is
-the one for `laravel-rust` 0.1.
+Requires Rust: rust-version 1.99 or later, and `laravel-rust` 0.4. Version 0.5 of this package is
+the one for `laravel-rust` 0.2, and version 0.4 the one for 0.1.
 
 ## Install
 

@@ -47,9 +47,9 @@ the invoice as `FacturX::inspect` does, then runs the official rules when the se
 in France; the findings land in `inspection.official`.
 
 ```toml
-facturx-laravel-rust = { version = "0.3", features = ["official-rules"] }
+facturx-laravel-rust = { version = "0.6", features = ["official-rules"] }
 # an application that only receives invoices needs no PDF rendering:
-facturx-laravel-rust = { version = "0.3", default-features = false, features = ["official-rules"] }
+facturx-laravel-rust = { version = "0.6", default-features = false, features = ["official-rules"] }
 ```
 
 The FNFE-MPE does not allow its rules to be redistributed, so they are downloaded once, from
