@@ -1332,9 +1332,9 @@ checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
 
 [[package]]
 name = "en16931"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb57df8949be9615b85eff730c77fb33711efdecec80ef412fdc5b0bad6f5022"
+checksum = "a44442f02c33f581d4cac5dc94a7ba2d955386e10ded4245d1ee857498703137"
 dependencies = [
  "rust_decimal",
  "serde",
@@ -1343,9 +1343,9 @@ dependencies = [
 
 [[package]]
 name = "en16931-formats"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95bc426ece631361a8cc7ba56b2cf0529fc4029dc31a05bfddca9c4279052e21"
+checksum = "fab5b89e5edd393e78cda7c458b39355185cb57366c85a940bec1655d11a84a6"
 dependencies = [
  "en16931",
  "flate2",
@@ -5366,9 +5366,9 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "log",
  "pin-project-lite",
@@ -5391,13 +5391,13 @@ dependencies = [
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
+version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
